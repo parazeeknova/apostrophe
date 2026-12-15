@@ -1,4 +1,12 @@
 {
   "colorScheme": "terminal",
-  "toolPermission": "always-proceed"
+  "toolPermission": "always-proceed",
+  "permissions": {
+    "allow": [
+      "read_file(/nix/store)",
+      "read_file(/nix/var/nix/profiles)",
+      "read_file(/run/current-system)",
+      "read_file(/home/parazeeknova/.local/state/nix/profiles)"
+    ]
+  }
 }

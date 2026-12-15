@@ -451,12 +451,25 @@
         "L /usr/share/applications - - - - /run/current-system/sw/share/applications"
       ];
 
-      # Some installers (hermes cua-driver, etc.) hardcode /bin/bash, but
-      # NixOS has no FHS /bin. Mirror the built-in `binsh` activation snippet
-      # to provide /bin/bash for those scripts.
-      system.activationScripts.binbash = lib.mkAfter ''
-        ln -sfn ${pkgs.bashInteractive}/bin/bash /bin/.bash.tmp
-        mv /bin/.bash.tmp /bin/bash # atomically replace /bin/bash
+      # NixOS replaces /bin with a link to usr/bin and expects only sh in
+      # the old directory. Install Bash at its destination before that swap.
+      system.activationScripts.binsh.deps = [ "binbash" ];
+      system.activationScripts.binbash = lib.stringAfter [ "stdio" ] ''
+        mkdir -p -m 0755 /usr/bin
+        ln -sfn ${pkgs.bashInteractive}/bin/bash /usr/bin/.bash.tmp
+        mv -T /usr/bin/.bash.tmp /usr/bin/bash
+
+        # Remove only our legacy Bash link, including after a failed swap.
+        for dir in /bin /.bin.tmp; do
+          if [ -d "$dir" ] && [ ! -L "$dir" ]; then
+            case "$(readlink "$dir/bash" || true)" in
+              /nix/store/*-bash-interactive-*/bin/bash) rm -- "$dir/bash" ;;
+            esac
+          fi
+        done
+        if [ -L /bin ] && [ -d /.bin.tmp ] && [ ! -L /.bin.tmp ]; then
+          rmdir /.bin.tmp
+        fi
       '';
 
       environment.etc."apostrophe-version".text = lib.trim (builtins.readFile ../../../VERSION) + "\n";

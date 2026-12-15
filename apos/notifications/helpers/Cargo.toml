@@ -1,6 +1,6 @@
 [package]
 name = "apos_notification_helpers"
-version = "1.5.3"
+version = "1.5.5"
 edition = "2024"
 
 [lib]

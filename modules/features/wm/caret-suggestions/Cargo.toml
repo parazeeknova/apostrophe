@@ -1,6 +1,6 @@
 [package]
 name = "apos-caret"
-version = "1.5.3"
+version = "1.5.5"
 edition = "2024"
 license = "MIT"
 

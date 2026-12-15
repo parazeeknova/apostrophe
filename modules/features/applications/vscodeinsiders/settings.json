@@ -50,7 +50,7 @@
   "redhat.telemetry.enabled": false,
   "workbench.navigationControl.enabled": false,
   "[typescriptreact]": {
-    "editor.defaultFormatter": "vscode.typescript-language-features"
+    "editor.defaultFormatter": "vscode.typescript-language-features",
   },
   "mdb.mcp.server": "prompt",
   "[dockercompose]": {
@@ -60,12 +60,12 @@
     "editor.quickSuggestions": {
       "other": true,
       "comments": false,
-      "strings": true
+      "strings": true,
     },
-    "editor.defaultFormatter": "redhat.vscode-yaml"
+    "editor.defaultFormatter": "redhat.vscode-yaml",
   },
   "[github-actions-workflow]": {
-    "editor.defaultFormatter": "redhat.vscode-yaml"
+    "editor.defaultFormatter": "redhat.vscode-yaml",
   },
   "svelte.enable-ts-plugin": true,
   "explorer.confirmDragAndDrop": false,
@@ -75,7 +75,7 @@
     "*": true,
     "plaintext": false,
     "markdown": true,
-    "scminput": false
+    "scminput": false,
   },
   "database-client.autoSync": true,
   "chat.agent.thinkingStyle": "collapsedPreview",
@@ -86,7 +86,7 @@
     "Set-Content": true,
     "pnpm": true,
     "ForEach-Object": true,
-    "dir": true
+    "dir": true,
   },
   "chat.agent.maxRequests": 100000,
   "docker.extension.enableComposeLanguageServer": false,
@@ -99,29 +99,29 @@
   "window.menuBarVisibility": "toggle",
   "prisma.hidePrisma6Prompts": true,
   "files.associations": {
-    "*.prisma": "prisma"
+    "*.prisma": "prisma",
   },
   "chat.viewSessions.orientation": "stacked",
   "javascript.updateImportsOnFileMove.enabled": "always",
-  "python.defaultInterpreterPath": "/sbin/python3.14",
+  "python.defaultInterpreterPath": "",
   "workbench.statusBar.visible": false,
   "[toml]": {
-    "editor.defaultFormatter": "tamasfe.even-better-toml"
+    "editor.defaultFormatter": "tamasfe.even-better-toml",
   },
   "[glsl]": {
-    "editor.defaultFormatter": "raczzalan.webgl-glsl-editor"
+    "editor.defaultFormatter": "raczzalan.webgl-glsl-editor",
   },
   "[lua]": {
-    "editor.defaultFormatter": "sumneko.lua"
+    "editor.defaultFormatter": "sumneko.lua",
   },
   "workbench.editorAssociations": {
     "{git,gitlens,chat-editing-snapshot-text-model,copilot,git-graph,git-graph-3}:/**/*.qrc": "default",
     "*.copilotmd": "vscode.markdown.preview.editor",
     "*.woff2": "default",
-    "*.qrc": "qt-core.qrcEditor"
+    "*.qrc": "qt-core.qrcEditor",
   },
   "[json]": {
-    "editor.defaultFormatter": "vscode.json-language-features"
+    "editor.defaultFormatter": "vscode.json-language-features",
   },
   "json.schemaDownload.trustedDomains": {
     "https://schemastore.azurewebsites.net/": true,
@@ -129,10 +129,10 @@
     "https://www.schemastore.org/": true,
     "https://json.schemastore.org/": true,
     "https://json-schema.org/": true,
-    "https://biomejs.dev": true
+    "https://biomejs.dev": true,
   },
   "[rust]": {
-    "editor.defaultFormatter": "rust-lang.rust-analyzer"
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
   },
   "terminal.integrated.fontFamily": "FiraCode Nerd Font Mono",
   "editor.linkedEditing": true,
@@ -153,14 +153,14 @@
   "workbench.activityBar.autoHide": true,
   "workbench.activityBar.compact": true,
   "[xml]": {
-    "editor.defaultFormatter": "redhat.vscode-xml"
+    "editor.defaultFormatter": "redhat.vscode-xml",
   },
   "[shellscript]": {
-    "editor.defaultFormatter": "shakram02.bash-beautify"
+    "editor.defaultFormatter": "shakram02.bash-beautify",
   },
   "workbench.editor.showTabIndex": true,
   "[jsonc]": {
-    "editor.defaultFormatter": "vscode.json-language-features"
+    "editor.defaultFormatter": "vscode.json-language-features",
   },
   "window.customTitleBarVisibility": "never",
   "workbench.productIconTheme": "Tabler",
@@ -174,7 +174,7 @@
     "**/.gitea/workflows/*.yml",
     "**/.gitea/workflows/*.yaml",
     "**/.forgejo/workflows/*.yml",
-    "**/.forgejo/workflows/*.yaml"
+    "**/.forgejo/workflows/*.yaml",
   ],
   "workbench.experimental.modernUI": false,
   "workbench.modernUIFrostedGlass": false,
@@ -187,5 +187,5 @@
   "editor.roundedSelection": false,
   "react-native-tools.showUserTips": false,
   "chat.welcomePage.agentsWindowGraphic": "none",
-  "chat.welcomePage.agentsWindowSectionStyle": "none"
+  "chat.welcomePage.agentsWindowSectionStyle": "none",
 }

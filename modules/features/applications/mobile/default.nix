@@ -30,8 +30,15 @@
             lib.makeLibraryPath [
               pkgs.libpng
               pkgs.libbsd
+              pkgs.libpulseaudio
+              pkgs.expat
+              pkgs.dbus
+              pkgs.libice
+              pkgs.libsm
             ]
           }:/run/current-system/sw/share/nix-ld/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          # The bundled Vulkan loader needs the NixOS driver manifests.
+          export XDG_DATA_DIRS="/run/opengl-driver/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
           export QT_QPA_PLATFORM=xcb
           if ! "$emulator" -avd "$avd" -accel on -gpu host; then
             notify-send "Android Emulator" "Could not launch $avd. Check the device in Android Studio."
