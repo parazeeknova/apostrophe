@@ -260,32 +260,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let mut new_cli_hash = None;
-    if cli_needs_update {
-        println!("New cua CLI v{} available! Fetching hash...", latest_cli);
-        let url = format!(
-            "https://github.com/trycua/cua/releases/download/cua-sdk-v{}/cua-cli-{}-linux-x64.tar.gz",
-            latest_cli, latest_cli
-        );
-        let hash = nix_prefetch_url_with_retry(&url, 3)?;
-        println!("Fetched cua CLI hash: {}", hash);
-        new_cli_hash = Some(hash);
-    }
-
-    let mut new_driver_hash = None;
-    if driver_needs_update {
-        println!(
-            "New cua-driver v{} available! Fetching hash...",
-            latest_driver
-        );
-        let url = format!(
-            "https://github.com/trycua/cua/releases/download/cua-driver-rs-v{}/cua-driver-rs-{}-linux-x86_64-binary.tar.gz",
-            latest_driver, latest_driver
-        );
-        let hash = nix_prefetch_url_with_retry(&url, 3)?;
-        println!("Fetched cua-driver hash: {}", hash);
-        new_driver_hash = Some(hash);
-    }
+    // Both artifacts are independent. Finish both downloads before taking the write lock.
+    let (new_cli_hash, new_driver_hash) = thread::scope(|scope| {
+        let cli = scope.spawn(|| {
+            cli_needs_update.then(|| {
+                let url = format!(
+                    "https://github.com/trycua/cua/releases/download/cua-sdk-v{latest_cli}/cua-cli-{latest_cli}-linux-x64.tar.gz"
+                );
+                nix_prefetch_url_with_retry(&url, 3)
+            }).transpose()
+        });
+        let driver = driver_needs_update.then(|| {
+            let url = format!(
+                "https://github.com/trycua/cua/releases/download/cua-driver-rs-v{latest_driver}/cua-driver-rs-{latest_driver}-linux-x86_64-binary.tar.gz"
+            );
+            nix_prefetch_url_with_retry(&url, 3)
+        }).transpose();
+        (
+            cli.join().expect("Cua CLI download worker panicked"),
+            driver,
+        )
+    });
+    let (new_cli_hash, new_driver_hash) = (new_cli_hash?, new_driver_hash?);
 
     let _lock = FileLock::acquire("updater");
 

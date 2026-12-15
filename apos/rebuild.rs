@@ -79,7 +79,7 @@ System maintenance:
   apos build               Build the current checkout
   apos boot                Build and stage for the next reboot
   apos switch              Sync helpers, then build and activate the current checkout
-  apos clean               Clear local Rust build caches (also runs on switch and update)
+  apos clean               Clear all local Rust build caches (updates prune stale caches)
   apos apps                Refresh standalone applications
   apos doctor              Check services and desktop readiness, show last update
   apos status              Show progress or the result of the last update
@@ -269,7 +269,7 @@ fn command_text(command: &mut Command, label: &str) -> Result<String> {
     String::from_utf8(output.stdout).map_err(|err| format!("{label} returned invalid text ({err})"))
 }
 
-fn update_output(command: Command, label: &str) -> Result<Output> {
+fn update_output(command: &mut Command, label: &str) -> Result<Output> {
     let start = Instant::now();
     let interactive = !progress::formatting()
         && io::stdout().is_terminal()
@@ -582,12 +582,29 @@ fn lock_build_cache(profile: &Path) -> io::Result<Option<Vec<File>>> {
     Ok(Some(locks))
 }
 
-fn clean_build_profile(profile: &Path) -> io::Result<()> {
+fn clean_build_profile(profile: &Path, stale_only: bool) -> io::Result<()> {
     match profile.canonicalize() {
         Ok(real) if real == profile && profile.is_dir() => {}
         Ok(_) => return Ok(()),
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(err) => return Err(err),
+    }
+    // Keep recently built dependencies hot for local builds and commit hooks.
+    if stale_only {
+        let week = Duration::from_secs(7 * 24 * 3600);
+        if [
+            profile.to_owned(),
+            profile.join("deps"),
+            profile.join(".fingerprint"),
+        ]
+        .iter()
+        .any(|path| {
+            fs::metadata(path)
+                .and_then(|m| m.modified())
+                .is_ok_and(|time| time.elapsed().map_or(true, |age| age < week))
+        }) {
+            return Ok(());
+        }
     }
     let Some(_locks) = lock_build_cache(profile)? else {
         detail(&format!("Skipped active build cache {}", profile.display()));
@@ -612,9 +629,13 @@ fn clean_build_profile(profile: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn clean_build_caches(git_dir: &Path) -> Result {
+fn clean_build_caches(git_dir: &Path, stale_only: bool) -> Result {
     let root = env::current_dir().map_err(|err| err.to_string())?;
-    step("Cleaning local Rust build caches");
+    step(if stale_only {
+        "Pruning stale Rust build caches"
+    } else {
+        "Cleaning local Rust build caches"
+    });
     let mut errors = Vec::new();
     for target in [
         root.join("apos/target"),
@@ -628,7 +649,7 @@ fn clean_build_caches(git_dir: &Path) -> Result {
         }
         for name in ["debug", "release"] {
             let profile = target.join(name);
-            if let Err(err) = clean_build_profile(&profile) {
+            if let Err(err) = clean_build_profile(&profile, stale_only) {
                 errors.push(format!("Could not clean {} ({err})", profile.display()));
             }
         }
@@ -640,12 +661,54 @@ fn clean_build_caches(git_dir: &Path) -> Result {
     }
 }
 
-fn tack(action: &str, pins: &[String], allow_api_fallback: bool) -> Result<bool> {
+const EPIC: &str = "epic-games-launcher";
+
+fn refresh_pins(pins: &[String], allow_api_fallback: bool) -> Result<bool> {
+    // Epic publishes new packages at a stable URL. Never pass --accept to
+    // an unscoped update, even when the caller selects multiple pins.
+    let others: Vec<_> = pins.iter().filter(|p| *p != EPIC).cloned().collect();
+    if (pins.is_empty() || !others.is_empty())
+        && !tack("update", &others, &["--exclude", EPIC], allow_api_fallback)?
+    {
+        return Ok(false);
+    }
+    if pins.is_empty() || others.len() != pins.len() {
+        return tack("update", &[EPIC.into()], &["--accept"], false);
+    }
+    Ok(true)
+}
+
+fn transient_tack_error(stdout: &str, stderr: &str) -> bool {
+    let mut retry = false;
+    for line in stdout.lines().chain(stderr.lines()) {
+        if line.contains(": DRIFT: ") {
+            return false;
+        }
+        if let Some((_, error)) = line.split_once(": FAILED: ") {
+            if !error.contains("network: ")
+                || !matches!(
+                    error.split_once("HTTP ").map(|(_, code)| code.trim()),
+                    Some("429" | "500" | "502" | "503" | "504")
+                )
+            {
+                return false;
+            }
+            retry = true;
+        }
+    }
+    retry
+}
+
+fn tack(action: &str, pins: &[String], flags: &[&str], allow_api_fallback: bool) -> Result<bool> {
     let directory = env::current_dir()
         .map_err(|err| err.to_string())?
         .join(".tack");
     let mut command = Command::new("tack");
-    command.arg(action).args(pins).env("TACK_DIR", directory);
+    command
+        .arg(action)
+        .args(flags)
+        .args(pins)
+        .env("TACK_DIR", directory);
     if env::var_os("GITHUB_TOKEN").is_none() && env::var_os("GH_TOKEN").is_none() {
         let token = env::var("GITHUB_PERSONAL_ACCESS_TOKEN")
             .ok()
@@ -679,7 +742,17 @@ fn tack(action: &str, pins: &[String], allow_api_fallback: bool) -> Result<bool>
         format!("{title} · {}", pins.join(", "))
     };
     step(&title);
-    let output = update_output(command, &title)?;
+    let mut output = update_output(&mut command, &title)?;
+    if !output.status.success()
+        && transient_tack_error(
+            &String::from_utf8_lossy(&output.stdout),
+            &String::from_utf8_lossy(&output.stderr),
+        )
+    {
+        step("Temporary Tack download failure. Retrying once in 5 seconds");
+        std::thread::sleep(Duration::from_secs(5));
+        output = update_output(&mut command, &title)?;
+    }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
@@ -689,6 +762,8 @@ fn tack(action: &str, pins: &[String], allow_api_fallback: bool) -> Result<bool>
             .filter_map(|line| line.split_once(": FAILED: ").map(|(_, reason)| reason))
             .collect();
         if allow_api_fallback
+            && !stdout.contains(": DRIFT: ")
+            && !stderr.contains(": DRIFT: ")
             && !problems.is_empty()
             && problems
                 .iter()
@@ -697,19 +772,15 @@ fn tack(action: &str, pins: &[String], allow_api_fallback: bool) -> Result<bool>
             step("GitHub API denied Tack requests. Keeping the existing pins for this run");
             return Ok(false);
         }
-        if !progress::formatting() {
-            eprint!("{stdout}{stderr}");
-        }
+        progress::display_captured(&format!("{stdout}{stderr}"), true);
         return Err(format!("Tack {action} failed ({})", output.status));
     }
 
-    if !progress::formatting() {
-        for line in stdout.lines().filter(|line| !line.ends_with(": unchanged")) {
-            println!("      {line}");
-        }
-        for line in stderr.lines() {
-            eprintln!("      {line}");
-        }
+    for line in stdout.lines().filter(|line| !line.ends_with(": unchanged")) {
+        progress::display_captured(line, false);
+    }
+    for line in stderr.lines() {
+        progress::display_captured(line, true);
     }
     Ok(true)
 }
@@ -1007,7 +1078,7 @@ fn update(options: &Options, git_dir: &Path) -> Result<PathBuf> {
         for &(path, updaters) in APP_UPDATERS {
             if let Some(file) = UpdateFile::open(path, true)? {
                 files.push(file);
-                app_updaters.extend_from_slice(updaters);
+                app_updaters.push(updaters);
             } else {
                 step(&format!(
                     "Kept local edits in {path}, skipping its automatic update"
@@ -1021,7 +1092,7 @@ fn update(options: &Options, git_dir: &Path) -> Result<PathBuf> {
                 && let Some(file) = UpdateFile::open(lockfile, false)?
             {
                 files.push(file);
-                cargo_workspaces.push((name, manifests[0]));
+                cargo_workspaces.push(manifests[0]);
             } else {
                 step(&format!(
                     "Kept local Cargo changes for {name}, skipping its dependency update"
@@ -1030,24 +1101,24 @@ fn update(options: &Options, git_dir: &Path) -> Result<PathBuf> {
         }
     }
 
-    if !app_updaters.is_empty() {
-        progress::phase(35, "Refreshing standalone apps");
-    }
-    let refreshed = update_apps(&app_updaters)
-        .and_then(|()| {
-            progress::phase(52, "Refreshing flake and Hyprland pins");
-            tack("update", &options.pins, options.action == Action::Maintain).and_then(|ready| {
-                if !ready {
-                    let pins = &mut files[0];
-                    pins.candidate = read_update_file(LOCKFILE)?;
-                    if pins.changed() {
-                        pins.restore()?;
-                    }
-                }
-                Ok(())
-            })
-        })
-        .and_then(|()| update_cargo(&cargo_workspaces, options.impure));
+    let refreshed = std::thread::scope(|scope| {
+        progress::phase(35, "Refreshing releases and Tack pins");
+        // Finish any fallback nix develop before Tack starts rewriting the lock.
+        let directory = prepare_updaters(&app_updaters, options.deploy != Action::Build)?;
+        let pins = scope.spawn(|| refresh_pins(&options.pins, options.action == Action::Maintain));
+        let apps = update_apps(&app_updaters, directory);
+        progress::phase(52, "Finishing release and pin checks");
+        let ready = pins.join().map_err(|_| "Tack worker failed")??;
+        apps?;
+        if !ready {
+            let pins = &mut files[0];
+            pins.candidate = read_update_file(LOCKFILE)?;
+            if pins.changed() {
+                pins.restore()?;
+            }
+        }
+        update_cargo(&cargo_workspaces, options.impure)
+    });
     for file in &mut files {
         file.candidate = read_update_file(file.path)?;
     }
@@ -1103,23 +1174,30 @@ fn update(options: &Options, git_dir: &Path) -> Result<PathBuf> {
     Ok(system)
 }
 
-fn update_cargo(workspaces: &[(&str, &str)], impure: bool) -> Result {
+fn update_cargo(workspaces: &[&str], impure: bool) -> Result {
     if workspaces.is_empty() {
         return Ok(());
     }
     progress::phase(54, "Refreshing Cargo dependencies");
-    for &(name, manifest) in workspaces {
-        let title = format!("Refreshing {name} Cargo dependencies");
-        step(&title);
-        let mut command = Command::new("nix");
-        command.args(["develop", "--no-write-lock-file", "--no-update-lock-file"]);
-        if impure {
-            command.arg("--impure");
-        }
-        command.args(["--command", "cargo", "update", "--manifest-path", manifest]);
-        run(&mut command, &title)?;
+    step("Refreshing Cargo dependencies");
+    let mut command = Command::new("nix");
+    command.args(["develop", "--no-write-lock-file", "--no-update-lock-file"]);
+    if impure {
+        command.arg("--impure");
     }
-    Ok(())
+    // Enter the dev shell once. Cargo serializes access to its package cache.
+    command.args([
+        "--command",
+        "sh",
+        "-ec",
+        r#"for manifest do
+            echo "Updating $manifest"
+            cargo update --manifest-path "$manifest"
+        done"#,
+        "apos-cargo",
+    ]);
+    command.args(workspaces);
+    run(&mut command, "Cargo dependency update")
 }
 
 fn metadata_time(path: &Path) -> io::Result<std::time::SystemTime> {
@@ -1153,11 +1231,16 @@ fn updaters_are_current(updaters: &[&str]) -> bool {
     .all(|source| metadata_time(&source).is_ok_and(|time| time <= oldest_binary))
 }
 
-fn update_apps(updaters: &[&str]) -> Result {
-    if updaters.is_empty() {
-        return Ok(());
+fn prepare_updaters(groups: &[&[&str]], synced: bool) -> Result<&'static Path> {
+    let updaters: Vec<_> = groups
+        .iter()
+        .flat_map(|group| group.iter().copied())
+        .collect();
+    let runtime = Path::new("apos/target/runtime/libexec/apos");
+    if updaters.is_empty() || (synced && updaters.iter().all(|name| runtime.join(name).is_file())) {
+        return Ok(runtime);
     }
-    if !updaters_are_current(updaters) {
+    if !updaters_are_current(&updaters) {
         step("Building standalone app updaters");
         let mut command = Command::new("nix");
         command.args([
@@ -1173,50 +1256,93 @@ fn update_apps(updaters: &[&str]) -> Result {
             "--target-dir",
             "apos/target",
         ]);
-        for updater in updaters {
+        for updater in &updaters {
             command.args(["--bin", updater]);
         }
         run(&mut command, "Application updater build")?;
     }
 
+    Ok(Path::new("apos/target/release"))
+}
+
+fn update_apps(groups: &[&[&str]], directory: &Path) -> Result {
+    let total: usize = groups.iter().map(|group| group.len()).sum();
+    if total == 0 {
+        return Ok(());
+    }
+    let start = Instant::now();
     step("Checking standalone releases");
-    // Several updaters edit the same Nix file. Serialize those writes.
-    for (index, updater) in updaters.iter().enumerate() {
-        let program = Path::new("apos/target/release").join(updater);
-        let name = match *updater {
-            "update_flea" => "Flea",
-            "update_portless" => "Portless",
-            "update_cua" => "CUA",
-            "update_podman_mcp" => "Podman MCP",
-            "update_blender" => "Blender",
-            "update_herdr" => "Herdr",
-            "update_terminal_browser" => "Terminal Browser",
-            "update_terminal_code" => "Terminal Code",
-            "update_bun" => "Bun",
-            "update_t3code" => "T3 Code",
-            _ => updater,
-        };
-        let title = format!("Checking {name}");
-        progress::phase(36 + (index * 15 / updaters.len()) as u8, &title);
-        let output = update_output(Command::new(program), &title)?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if !output.status.success() {
-            if !progress::formatting() {
-                eprint!("{stdout}{stderr}");
-            }
-            return Err(format!("{name} update failed ({})", output.status));
+    // One worker per file. Join every worker before the transaction can roll back.
+    std::thread::scope(|scope| {
+        let (send, receive) = std::sync::mpsc::channel();
+        for &group in groups {
+            let send = send.clone();
+            scope.spawn(move || {
+                for &updater in group {
+                    let result = check_release(directory, updater);
+                    let failed = result.is_err();
+                    if send.send(result).is_err() || failed {
+                        break;
+                    }
+                }
+            });
         }
-        if !progress::formatting() {
-            for line in stdout.lines().filter(|line| {
-                line.starts_with("Successfully updated") || line.starts_with("Updated ")
-            }) {
-                println!("      {line}");
+        drop(send);
+        let mut errors = Vec::new();
+        for (index, result) in receive.into_iter().enumerate() {
+            if let Err(error) = result {
+                errors.push(error);
             }
-            for line in stderr.lines() {
-                eprintln!("      {line}");
-            }
+            let count = index + 1;
+            progress::phase(
+                36 + (count * 15 / total) as u8,
+                &format!("Checked {count}/{} standalone releases", total),
+            );
         }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("\n"))
+        }
+    })?;
+    detail(&format!(
+        "Checked {} releases in {:.1}s",
+        total,
+        start.elapsed().as_secs_f64()
+    ));
+    Ok(())
+}
+
+fn check_release(directory: &Path, updater: &str) -> Result {
+    let name = match updater {
+        "update_flea" => "Flea",
+        "update_portless" => "Portless",
+        "update_cua" => "CUA",
+        "update_podman_mcp" => "Podman MCP",
+        "update_blender" => "Blender",
+        "update_herdr" => "Herdr",
+        "update_terminal_browser" => "Terminal Browser",
+        "update_terminal_code" => "Terminal Code",
+        "update_bun" => "Bun",
+        "update_t3code" => "T3 Code",
+        _ => updater,
+    };
+    let output = progress::capture(&mut Command::new(directory.join(updater)))
+        .map_err(|err| format!("{name} updater could not run ({err})"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() {
+        progress::display_captured(&format!("{stdout}{stderr}"), true);
+        return Err(format!("{name} update failed ({})", output.status));
+    }
+    for line in stdout
+        .lines()
+        .filter(|line| line.starts_with("Successfully updated") || line.starts_with("Updated "))
+    {
+        progress::display_captured(line, false);
+    }
+    for line in stderr.lines() {
+        progress::display_captured(line, true);
     }
     Ok(())
 }
@@ -1421,7 +1547,7 @@ fn execute(options: Options) -> Result {
 
 fn execute_in_checkout(options: Options, git_dir: &Path) -> Result {
     if options.action == Action::Clean {
-        return clean_build_caches(git_dir);
+        return clean_build_caches(git_dir, false);
     }
     let start = Instant::now();
     let needs_sudo = matches!(
@@ -1438,8 +1564,8 @@ fn execute_in_checkout(options: Options, git_dir: &Path) -> Result {
         options.action,
         Action::Maintain | Action::Update | Action::Switch
     ) {
-        progress::phase(7, "Cleaning local Rust build caches");
-        if let Err(err) = clean_build_caches(git_dir) {
+        progress::phase(7, "Pruning stale Rust build caches");
+        if let Err(err) = clean_build_caches(git_dir, true) {
             detail_error(&err);
         }
     }
@@ -1468,17 +1594,14 @@ fn execute_in_checkout(options: Options, git_dir: &Path) -> Result {
     }
     match options.action {
         Action::Check => {
-            tack("look", &options.pins, false)?;
+            tack("look", &options.pins, &[], false)?;
         }
         Action::Maintain | Action::Update => maintain(&options, git_dir)?,
         Action::Apps => {
             progress::phase(35, "Refreshing standalone apps");
-            let updaters: Vec<_> = APP_UPDATERS
-                .iter()
-                .flat_map(|(_, names)| *names)
-                .copied()
-                .collect();
-            update_apps(&updaters)?;
+            let updaters: Vec<_> = APP_UPDATERS.iter().map(|(_, names)| *names).collect();
+            let directory = prepare_updaters(&updaters, false)?;
+            update_apps(&updaters, directory)?;
         }
         Action::Doctor | Action::Status | Action::RestartBar => unreachable!(),
         action => {
@@ -1582,5 +1705,45 @@ fn main() -> ExitCode {
             }
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_only_transient_network_failures() {
+        let rate_limit = "hermes-agent: FAILED: download url: network: url: HTTP 429";
+        assert!(transient_tack_error(rate_limit, ""));
+        assert!(transient_tack_error(
+            "",
+            "pin: FAILED: network: url: HTTP 503"
+        ));
+        assert!(!transient_tack_error(
+            rate_limit,
+            "other: DRIFT: fixed pin sha256 changed"
+        ));
+        assert!(!transient_tack_error(
+            "other: FAILED: auth: HTTP 403",
+            rate_limit
+        ));
+        assert!(!transient_tack_error("", "tack: invalid lock"));
+    }
+
+    #[test]
+    fn automatic_cleanup_preserves_recent_dependencies() {
+        let root = env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("apos-cache-test-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let deps = root.join("deps");
+        fs::create_dir(&deps).unwrap();
+        clean_build_profile(&root, true).unwrap();
+        assert!(deps.exists());
+        clean_build_profile(&root, false).unwrap();
+        assert!(!deps.exists());
+        fs::remove_dir_all(root).unwrap();
     }
 }

@@ -75,6 +75,7 @@ Once the build succeeds and you have reviewed the host configuration, stage it f
 
 | Command                                       | What it does                                                     |
 | --------------------------------------------- | ---------------------------------------------------------------- |
+| `apos clean`                                  | Clear Rust build caches, including recently used profiles.       |
 | `apos check [PIN ...]`                        | Preview upstream changes.                                        |
 | `apos update [PIN ...]`                       | Refresh the selected pins, validate the build, and activate it.  |
 | `apos update --build-only --no-commit`        | Verify an update and leave its pin changes for review.           |
@@ -82,6 +83,8 @@ Once the build succeeds and you have reviewed the host configuration, stage it f
 | `apos doctor` / `apos status`                 | Check services and desktop readiness, or follow update progress. |
 | `apos capture` / `apos record` / `apos view`  | Work with screenshots, recordings, OCR, and local media.         |
 | `apos launcher` / `apos menu` / `apos webapp` | Use the desktop action catalog and manage web apps.              |
+
+A full `apos update` runs app checks alongside Tack, then refreshes both Cargo workspaces in one development shell. Only Epic’s rolling launcher download uses `tack update --accept epic-games-launcher`. Other pins retain Tack’s drift checks. Automatic cleanup preserves Rust build profiles modified in the last seven days. Use `apos status` to find the full transcript.
 
 <br />
 

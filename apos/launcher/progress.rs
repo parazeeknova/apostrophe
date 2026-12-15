@@ -277,6 +277,11 @@ pub fn error_rendered() -> bool {
 }
 
 pub fn log(bytes: &[u8]) {
+    record(bytes, true);
+}
+
+// Captured commands keep their full transcript. The caller displays a summary.
+fn record(bytes: &[u8], display: bool) {
     if let Some(update) = CURRENT.lock().unwrap().as_mut() {
         if !update.log_error
             && let Err(err) = update.write_log(bytes)
@@ -284,9 +289,24 @@ pub fn log(bytes: &[u8]) {
             update.log_error = true;
             eprintln!("apos  Could not write update transcript ({err})");
         }
-        if let Some(formatter) = update.formatter.as_mut() {
+        if display && let Some(formatter) = update.formatter.as_mut() {
             formatter.write(bytes);
         }
+    }
+}
+
+pub fn display_captured(text: &str, error: bool) {
+    if let Some(formatter) = CURRENT
+        .lock()
+        .unwrap()
+        .as_mut()
+        .and_then(|u| u.formatter.as_mut())
+    {
+        formatter.write(format!("{text}\n").as_bytes());
+    } else if error {
+        eprintln!("      {text}");
+    } else {
+        println!("      {text}");
     }
 }
 
@@ -305,17 +325,17 @@ fn read_stream(
                 if !pending.ends_with(b"\n") {
                     pending.push(b'\n');
                 }
-                log(&pending);
+                record(&pending, !capture);
             }
             return Ok(output);
         }
         let bytes = &buffer[..count];
         pending.extend_from_slice(bytes);
         if let Some(pos) = pending.iter().rposition(|&b| b == b'\n') {
-            log(&pending[..=pos]);
+            record(&pending[..=pos], !capture);
             pending.drain(..=pos);
         } else if pending.len() >= 65536 {
-            log(&pending);
+            record(&pending, !capture);
             pending.clear();
         }
         if let Some(terminal) = terminal.as_mut() {
@@ -375,10 +395,10 @@ pub fn status_of(command: &mut Command) -> io::Result<ExitStatus> {
     }
 }
 
-pub fn capture(mut command: Command) -> io::Result<Output> {
+pub fn capture(command: &mut Command) -> io::Result<Output> {
     if active() {
         command.stdin(Stdio::null());
-        subprocess(&mut command, true)
+        subprocess(command, true)
     } else {
         command.output()
     }
