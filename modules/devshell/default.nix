@@ -18,7 +18,35 @@
           (
             builtins.filter (name: builtins.match "rust_[0-9]+_[0-9]+" name != null) (builtins.attrNames pkgs)
           );
-      forge = inputs.forge.packages.${system}.forge;
+      # Nixpkgs requires system AWS-LC and zstd. Supply them to Forge's
+      # Rust build so its upstream wrapper and compiler backend stay paired.
+      forge =
+        let
+          lock = lib.importTOML "${inputs.forge}/Cargo.lock";
+          forgePkgs = pkgs // {
+            makeRustPlatform =
+              args:
+              let
+                platform = pkgs.makeRustPlatform args;
+              in
+              platform
+              // {
+                buildRustPackage =
+                  attrs:
+                  (platform.buildRustPackage attrs).overrideAttrs (old: {
+                    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.pkg-config ];
+                    buildInputs = old.buildInputs ++ [
+                      pkgs.aws-lc
+                      pkgs.zstd
+                    ];
+                  });
+              };
+          };
+        in
+        if lib.any (dep: dep.name == "aws-lc-sys" || dep.name == "zstd-sys") lock.package then
+          (inputs.forge.overlays.default forgePkgs pkgs).forge
+        else
+          inputs.forge.packages.${system}.forge;
 
       forgeCargo = pkgs.writeShellScriptBin "cargo" ''
         exec ${lib.getExe forge} "$@"
