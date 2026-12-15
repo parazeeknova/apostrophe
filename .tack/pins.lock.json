@@ -36,24 +36,24 @@
     "type": "github",
     "owner": "jacopone",
     "repo": "antigravity-nix",
-    "rev": "6af67c654b552748b9302782bf4de7a1466c2ab4",
-    "narHash": "sha256-58XsNOKVo01v8iLkjzL0Vz0tS5U/KF8wEmyQvRt4jHU=",
-    "lastModified": 1796806193,
+    "rev": "96f41520806a8032ee290ad4fecc20b63d389c2b",
+    "narHash": "sha256-7nf30iDbfG5ze83y+HISV4TOUqplBrdsqhendr4GIz8=",
+    "lastModified": 1797318906,
     "public": true
   },
   "codex-desktop-linux": {
     "type": "github",
     "owner": "ilysenko",
     "repo": "codex-desktop-linux",
-    "rev": "656cd55e7dc8481952cbdeeea92cea91f7f8b8cb",
-    "narHash": "sha256-0YJQ+GYsjlK6Ubfk+1/cpYpx5C7uApnBrUtNogxlSGk=",
-    "lastModified": 1796715527,
+    "rev": "93d0eba3f0d212af44c0f7334d092b4125a2d870",
+    "narHash": "sha256-SQeNInEhQ0iM+bzHwGRGxistmPKhdYmpGNdCR1DMaRs=",
+    "lastModified": 1797329101,
     "public": true
   },
   "epic-games-launcher": {
     "type": "fixed",
     "url": "https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.deb",
-    "sha256": "sha256-oTaojCEUJ6MRlc/lC4F5mL1akZlZrmUPL1WhyI0tqFY=",
+    "sha256": "sha256-DXwPXnMFeNUKz9AvNxc+y9EEIbLUmzVed22hbWxo5KU=",
     "unpack": "file"
   },
   "flake-parts": {
@@ -68,36 +68,36 @@
     "type": "github",
     "owner": "0xtlt",
     "repo": "forge",
-    "rev": "12415dba2883b50eac0f7da882d4cf69939cc573",
-    "narHash": "sha256-Bi9iY6fByhnF+02Rd8xL3+zWATq2mFHlBWQrsn9P/DM=",
-    "lastModified": 1796819301,
+    "rev": "e39778c42232c33141a98bcfd2b000312f3bc197",
+    "narHash": "sha256-7ZylYWuvIdc1aSDQIR/Rv7RPLzZcQBHuwgQMYrC2u8Q=",
+    "lastModified": 1797334601,
     "public": true
   },
   "helium": {
     "type": "github",
     "owner": "schembriaiden",
     "repo": "helium-browser-nix-flake",
-    "rev": "77fc1936850b4cf2f10275bbbbe237b445e32d55",
-    "narHash": "sha256-LoAUS+cHY3js9oXsEUY6C105Ky+uSOu+XAWAL8lo+Hc=",
-    "lastModified": 1796469794,
+    "rev": "7f83f596613003e1ab4c2d5e9fda4dbf1de7ed2b",
+    "narHash": "sha256-CD0mapqB8+KV09PjqG447+4SVVroYr42o04B1sIIm14=",
+    "lastModified": 1796983410,
     "public": true
   },
   "hermes-agent": {
     "type": "github",
     "owner": "NousResearch",
     "repo": "hermes-agent",
-    "rev": "8adc0f910ce59d013ed651faa2daca717e0fa1ff",
-    "narHash": "sha256-6coqd9/ANBn/z3IYlaIEeGdRZ1tH+AXlaVCCm6suZj0=",
-    "lastModified": 1796818809,
+    "rev": "412a8ddc0357e3fa4b68e46ec225b0d0b6ed5f25",
+    "narHash": "sha256-3eRTyB32acSrCq7T5drqa/vOG5miFVn4NLWuwwc82HQ=",
+    "lastModified": 1797339398,
     "public": true
   },
   "home-manager": {
     "type": "github",
     "owner": "nix-community",
     "repo": "home-manager",
-    "rev": "24e60be4c1e46ad242ef55631be1eabcb5f4065e",
-    "narHash": "sha256-QaGnMLLsQ5OAAZmbvCPVN3gzJbgQKctlXnc/ObujPvY=",
-    "lastModified": 1796790674,
+    "rev": "e2161c597c8ffcb518c28dd47bbd16db28a7cc9c",
+    "narHash": "sha256-T/W6s4fheYYbXMl5tEBDze285vLfC+EenwV7xyW8bRU=",
+    "lastModified": 1797319809,
     "public": true
   },
   "hymission": {
@@ -136,9 +136,14 @@
     "type": "github",
     "owner": "hyprnux",
     "repo": "hyprglass",
-    "rev": "309fffbbbbaac5f1c32791594d4e6e2d73d4ceca",
-    "narHash": "sha256-voHNRcV/iby7aMayh3bFiTpWQ78QnYfy9hJx3nLmRbw=",
-    "lastModified": 1795710240
+    "rev": "11c0dd6a3f8ce7ecfb22471a67931244b24ce367",
+    "narHash": "sha256-io8Tm/A4i+tY7ayospLF2LNRbu+k1BP/E/YE76xaXEs=",
+    "lastModified": 1797259065,
+    "archive": {
+      "hash": "sha256-imnqtpAaFEf0V4Fm1NucjNJAxX8u8INJ27166nIDpnY=",
+      "outHash": "sha256-8mJSp/BNVhGSZJ98pnrRsQgrIiDjrfLQf12uiXyvPvQ="
+    },
+    "public": true
   },
   "hyprland-plugins": {
     "type": "github",
@@ -188,18 +193,18 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "b1a0c978e67b5f91f017e675e1c3a95745c439a0",
-    "narHash": "sha256-jJp58foFiXcN1+u5uNfvxn5+GL/gi9+PvAY7rDlqvHI=",
-    "lastModified": 1796785475,
+    "rev": "bd6bee82c917133a4992ed83e11306806a46a274",
+    "narHash": "sha256-aVvBHSNFqc5Ggk5usLnYr8c6/yUx3BW1ckhZNSoGUcs=",
+    "lastModified": 1797232957,
     "public": true
   },
   "nixpkgs": {
     "type": "github",
     "owner": "nixos",
     "repo": "nixpkgs",
-    "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
-    "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
-    "lastModified": 1796541329,
+    "rev": "39b5f66b5e5b20ccd09f8bb68dfb44126068fe94",
+    "narHash": "sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A=",
+    "lastModified": 1797189117,
     "public": true
   },
   "omarchy-hyprland-titlebars": {
@@ -268,27 +273,27 @@
     "type": "github",
     "owner": "lgse",
     "repo": "strata",
-    "rev": "2d2a14610c5d68eb9f77384e4f1414c0489cd232",
-    "narHash": "sha256-l4idNVWaRMA5Fc1Dmr1PEO2kPm+stDkeDUfMsV6TS3s=",
-    "lastModified": 1796754947,
+    "rev": "6f8fe1a2fb48b6ed0f7d8ad745523018cff50de1",
+    "narHash": "sha256-MiU9Fc++OZ4MoE7DG9As6KyrDaVtv4w0JMG7f9/HR78=",
+    "lastModified": 1797318333,
     "public": true
   },
   "vscode-insiders": {
     "type": "github",
     "owner": "auguwu",
     "repo": "vscode-insiders-nix",
-    "rev": "4479987eca4146dd97816686670eb64f09cc10e0",
-    "narHash": "sha256-qfcb6LYjSGDB2rl8XM+tUi4TUI1OBWVtKLrgOBIpBVU=",
-    "lastModified": 1796717746,
+    "rev": "a1e6241897f184a3c256413cadbbffff1552f836",
+    "narHash": "sha256-ood/za0rF7QHSJKsFZFWSy4FnnWhBX6uigOl8PgBigs=",
+    "lastModified": 1797322731,
     "public": true
   },
   "zen-browser": {
     "type": "github",
     "owner": "0xc000022070",
     "repo": "zen-browser-flake",
-    "rev": "8e7442c057db097f2b405d91f239ba9acef4a0b3",
-    "narHash": "sha256-MJUrce5yX8crZJeCWriCmWx2KjRMkcW1z0jvgNGBxBU=",
-    "lastModified": 1796783385,
+    "rev": "e249e8772f90aaa8b0d7ee44e34ac06ff7c16c95",
+    "narHash": "sha256-ZGPSamuinjc4Yjn+0Ai1LQ4h8jsZdImJJ9UvVilYiLo=",
+    "lastModified": 1797297913,
     "public": true
   }
 }

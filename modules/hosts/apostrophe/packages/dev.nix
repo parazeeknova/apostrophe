@@ -165,11 +165,11 @@
       });
       t3code = pkgs.appimageTools.wrapType2 rec {
         pname = "t3code";
-        version = "0.1.16-nightly.20261209.5967";
+        version = "0.1.17-nightly.20261215.6253";
 
         src = pkgs.fetchurl {
           url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/T3-Code-Nightly-x86_64.AppImage";
-          hash = "sha512-rn9F3ERHyvxngL15M1byndfziQqSN5LXIcophiLa+uK2+t+MiQgD+3+YtT1QncdqcsHvdwn9r3dI4QnUjS01pA==";
+          hash = "sha512-mEDlnja8AW0kTUK09wGtn39yZKJYIUH8uGPmsWOkXTi3Ni496elghhZD+94JAz9vl/Ke+9nJ4ZsypMZ5DDREVQ==";
         };
 
         extraPkgs =
