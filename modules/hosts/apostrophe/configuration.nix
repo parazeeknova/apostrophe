@@ -26,6 +26,7 @@
         inputs.sops-nix.nixosModules.sops
         self.nixosModules.apostrophePackages
         self.nixosModules.apostropheFans
+        self.nixosModules.apostropheCyberpsycosis
         self.nixosModules.apostropheGpuUnlock
         self.nixosModules.apostropheAudio
       ]
@@ -294,6 +295,9 @@
       hardware.bluetooth.enable = true;
 
       environment.pathsToLink = [ "/share/thumbnailers" ];
+
+      # Event-driven Cyberpsycosis GPU/power profile & 400 MHz EC latch guard.
+      apostrophe.cyberpsycosis.enable = true;
 
       # -- Graphics (ASUS firmware MUX set to Ultimate) --
       services.xserver.videoDrivers = [ "nvidia" ];

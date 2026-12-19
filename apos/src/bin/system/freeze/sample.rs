@@ -195,6 +195,79 @@ fn cpu_temperature(sys: &Path) -> Option<i64> {
         .max()
 }
 
+fn read_u64(path: &Path) -> Option<u64> {
+    read(path)?.trim().parse().ok()
+}
+
+fn cpu_freq(sys: &Path) -> Option<Value> {
+    let freqs: Vec<u64> = fs::read_dir(sys.join("devices/system/cpu"))
+        .ok()?
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.strip_prefix("cpu")
+                .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .filter_map(|entry| read_u64(&entry.path().join("cpufreq/scaling_cur_freq")))
+        .collect();
+    if freqs.is_empty() {
+        return None;
+    }
+    let min = *freqs.iter().min()?;
+    let max = *freqs.iter().max()?;
+    let sum: u128 = freqs.iter().map(|&f| u128::from(f)).sum();
+    let avg = (sum / freqs.len() as u128) as u64;
+    Some(json!({
+        "min": min,
+        "max": max,
+        "avg": avg,
+        "cores": freqs.len(),
+    }))
+}
+
+fn rapl_domain(path: &Path) -> Option<Value> {
+    let pl1 = read_u64(&path.join("constraint_0_power_limit_uw"));
+    let pl2 = read_u64(&path.join("constraint_1_power_limit_uw"));
+    (pl1.is_some() || pl2.is_some()).then(|| {
+        json!({
+            "pl1": pl1,
+            "pl2": pl2,
+        })
+    })
+}
+
+fn rapl_power_limits(sys: &Path) -> Option<Value> {
+    let msr = rapl_domain(&sys.join("class/powercap/intel-rapl:0"));
+    let mmio = rapl_domain(&sys.join("class/powercap/intel-rapl-mmio:0"));
+    (msr.is_some() || mmio.is_some()).then(|| {
+        json!({
+            "msr": msr,
+            "mmio": mmio,
+        })
+    })
+}
+
+fn cpu_throttle(sys: &Path) -> Option<Value> {
+    let dir = sys.join("devices/system/cpu/cpu0/thermal_throttle");
+    let core_count = read_u64(&dir.join("core_throttle_count"));
+    let package_count = read_u64(&dir.join("package_throttle_count"));
+    let package_total_ms = read_u64(&dir.join("package_throttle_total_time_ms"));
+    (core_count.is_some() || package_count.is_some() || package_total_ms.is_some()).then(|| {
+        json!({
+            "core_count": core_count,
+            "package_count": package_count,
+            "package_total_ms": package_total_ms,
+        })
+    })
+}
+
+fn platform_profile(sys: &Path) -> Option<String> {
+    let value = read(&sys.join("firmware/acpi/platform_profile"))?;
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 pub fn collect() -> Value {
     snapshot(Path::new("/proc"), Path::new("/sys"))
 }
@@ -213,6 +286,10 @@ fn snapshot(proc: &Path, sys: &Path) -> Value {
         "uptime_seconds": uptime,
         "load": read(&proc.join("loadavg")).as_deref().and_then(load),
         "cpu": read(&proc.join("stat")).as_deref().and_then(cpu),
+        "cpu_freq_khz": cpu_freq(sys),
+        "rapl_power_limit_uw": rapl_power_limits(sys),
+        "cpu_throttle": cpu_throttle(sys),
+        "platform_profile": platform_profile(sys),
         "memory_kib": meminfo.as_deref().map(|text| numbers(text, MEMORY_FIELDS)),
         "vm_counters": vmstat.as_deref().map(|text| numbers(text, VM_FIELDS)),
         "pressure": { "cpu": pressure[0], "memory": pressure[1], "io": pressure[2] },
@@ -250,6 +327,64 @@ mod tests {
         assert!(result["pressure"]["cpu"]["full"].is_null());
         assert!(result["pressure"]["memory"].is_null());
         assert!(result["disks"].is_null());
+        assert!(result["cpu_freq_khz"].is_null());
+        assert!(result["rapl_power_limit_uw"].is_null());
+        assert!(result["cpu_throttle"].is_null());
+        assert!(result["platform_profile"].is_null());
+    }
+
+    #[test]
+    fn collects_cpu_freq_rapl_throttle_and_platform_profile() {
+        let root = tempfile::tempdir().unwrap();
+        let sys = root.path();
+
+        for (cpu_name, freq) in [("cpu0", "400000\n"), ("cpu1", "1200000\n")] {
+            let dir = sys
+                .join("devices/system/cpu")
+                .join(cpu_name)
+                .join("cpufreq");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("scaling_cur_freq"), freq).unwrap();
+        }
+        // Non-numeric cpu* directories (e.g. cpufreq, cpuidle) must be ignored.
+        fs::create_dir_all(sys.join("devices/system/cpu/cpufreq")).unwrap();
+
+        let msr = sys.join("class/powercap/intel-rapl:0");
+        let mmio = sys.join("class/powercap/intel-rapl-mmio:0");
+        fs::create_dir_all(&msr).unwrap();
+        fs::create_dir_all(&mmio).unwrap();
+        fs::write(msr.join("constraint_0_power_limit_uw"), "90000000\n").unwrap();
+        fs::write(msr.join("constraint_1_power_limit_uw"), "115000000\n").unwrap();
+        fs::write(mmio.join("constraint_0_power_limit_uw"), "45000000\n").unwrap();
+        fs::write(mmio.join("constraint_1_power_limit_uw"), "115000000\n").unwrap();
+
+        let throttle = sys.join("devices/system/cpu/cpu0/thermal_throttle");
+        fs::create_dir_all(&throttle).unwrap();
+        fs::write(throttle.join("core_throttle_count"), "0\n").unwrap();
+        fs::write(throttle.join("package_throttle_count"), "42\n").unwrap();
+        fs::write(throttle.join("package_throttle_total_time_ms"), "1500\n").unwrap();
+
+        let acpi = sys.join("firmware/acpi");
+        fs::create_dir_all(&acpi).unwrap();
+        fs::write(acpi.join("platform_profile"), "performance\n").unwrap();
+
+        let result = snapshot(root.path(), sys);
+        assert_eq!(
+            result["cpu_freq_khz"],
+            json!({ "min": 400000, "max": 1200000, "avg": 800000, "cores": 2 })
+        );
+        assert_eq!(
+            result["rapl_power_limit_uw"],
+            json!({
+                "msr": { "pl1": 90000000, "pl2": 115000000 },
+                "mmio": { "pl1": 45000000, "pl2": 115000000 },
+            })
+        );
+        assert_eq!(
+            result["cpu_throttle"],
+            json!({ "core_count": 0, "package_count": 42, "package_total_ms": 1500 })
+        );
+        assert_eq!(result["platform_profile"], "performance");
     }
 
     #[test]
