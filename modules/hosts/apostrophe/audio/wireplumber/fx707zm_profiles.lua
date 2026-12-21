@@ -423,7 +423,7 @@ local function sync_analog_volume(id, route)
 		end
 
 		entry.initialized = true
-		local needs_restore = math.abs(volume - target) > 1e-6
+		local needs_restore = math.abs(volume - target) > 1e-4
 		if needs_restore or (previous and previous.target) then
 			if mixer:call("set-volume", id, target + 0.0) and needs_restore then
 				entry.target = target
@@ -435,13 +435,13 @@ local function sync_analog_volume(id, route)
 	-- A route change requests an asynchronous mixer update. Only remember the
 	-- new route's volume once that update arrives.
 	if entry.target then
-		if math.abs(volume - entry.target) > 1e-6 then
+		if math.abs(volume - entry.target) > 1e-4 then
 			return
 		end
 		entry.target = nil
 	end
 	local remembered = tonumber(saved[key])
-	if not remembered or math.abs(volume - remembered) > 1e-6 then
+	if not remembered or math.abs(volume - remembered) > 1e-4 then
 		saved[key] = tostring(volume)
 		state:save_after_timeout(saved)
 	end
@@ -742,9 +742,20 @@ local function apply_mic_sidetone()
 	end
 end
 
+local function analog_volume_route(shared, route)
+	if not shared or not route then
+		return nil
+	end
+	-- Avoid poisoning volume.speaker / volume.aux while jack state is unknown.
+	if config.cmediaJackEnabled and not jack_route and not jack_override then
+		return nil
+	end
+	return route
+end
+
 local function apply(node)
 	local route, state_key, base_profile, graphs, shared = selection(node)
-	sync_analog_volume(node["bound-id"], shared and route or nil)
+	sync_analog_volume(node["bound-id"], analog_volume_route(shared, route))
 	if not route then
 		return
 	end
@@ -1099,6 +1110,10 @@ metadata:connect("changed", function(_, subject, key, _, value)
 			local previous = jack_route
 			jack_route = sensed
 			jack_override = nil
+			if sensed and saved.shared_analog ~= sensed then
+				saved.shared_analog = sensed
+				state:save_after_timeout(saved)
+			end
 			for node in nodes:iterate() do
 				apply(node)
 			end
@@ -1373,7 +1388,7 @@ metadata:activate(Features.ALL, function(_, error)
 		startup_ready = true
 		for node in nodes:iterate() do
 			local route, shared = endpoint(node)
-			sync_analog_volume(node["bound-id"], shared and route or nil)
+			sync_analog_volume(node["bound-id"], analog_volume_route(shared, route))
 		end
 		return false
 	end)

@@ -19,6 +19,9 @@
     {
       # The internal panel is connected to NVIDIA in Ultimate (dGPU) mode.
       boot.initrd.kernelModules = [ "nvidia_drm" ];
+      # Start Plymouth after nvidia_drm loads so it binds directly to the real
+      # GPU instead of simpledrm (which gpu_unlock's FLR resets during boot).
+      boot.initrd.systemd.services.plymouth-start.after = [ "systemd-modules-load.service" ];
       # Keep ImageDir at the same store path when Plymouth changes root.
       boot.initrd.systemd.storePaths = [ theme ];
       boot.initrd.systemd.services.apos-plymouth-unlocked = {
@@ -45,6 +48,7 @@
       boot.consoleLogLevel = 3;
       boot.kernelParams = [
         "quiet"
+        "plymouth.use-simpledrm=0"
         "rd.systemd.show_status=no"
         "systemd.show_status=no"
         "rd.udev.log_level=err"
@@ -57,6 +61,11 @@
         theme = "apos";
         logo = "${theme}/assets/wordmark.png";
         themePackages = [ theme ];
+        # Allow enough time for nvidia_drm to re-init the panel after gpu_unlock FLR.
+        extraConfig = ''
+          DeviceTimeout=12
+          UseSimpledrm=0
+        '';
       };
       # Retry after switch-root in case Plymouth reloaded its theme.
       systemd.services.plymouth-read-write.serviceConfig.ExecStartPost =

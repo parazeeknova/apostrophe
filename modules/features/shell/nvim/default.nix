@@ -33,6 +33,11 @@ in
             lua-language-server
             stylua
             prettierd
+            clang
+            clang-tools
+            jdk
+            jdt-language-server
+            google-java-format
           ];
         };
     };

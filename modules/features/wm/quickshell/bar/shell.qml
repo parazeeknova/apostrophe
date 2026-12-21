@@ -31,6 +31,8 @@ Scope {
     property var hyprWorkspaces: []
     property var workspaceWindowCounts: ({})
     property var workspaceTiledCounts: ({})
+    property var workspaceFullscreen: ({})
+    property var monitorSpecialFullscreen: ({})
     property bool wsCountsReady: false
     property bool wsCountsPending: false
     property bool barAnimEnabled: false
@@ -85,12 +87,21 @@ Scope {
         previews: stashActivityPopup.opened
     }
 
+    function isFullscreenOn(screenName, wsId) {
+        if (screenName && root.monitorSpecialFullscreen[screenName])
+            return true;
+        var resolvedWs = wsId;
+        if (typeof resolvedWs !== "number" || resolvedWs <= 0)
+            resolvedWs = root.monitorActiveWs[screenName] || -1;
+        return resolvedWs > 0 && Boolean(root.workspaceFullscreen[resolvedWs]);
+    }
+
     StashActivityPopup {
         id: stashActivityPopup
         activity: stashActivityModel
         themeObj: theme
         fontFamily: root.barFont
-        barExpanded: root.isVisible && (!root.wallpaperSwitcherOpen || root.stashGalleryScreen === targetScreen?.name)
+        barExpanded: root.isVisible && !root.isFullscreenOn(targetScreen?.name ?? "") && (!root.wallpaperSwitcherOpen || root.stashGalleryScreen === targetScreen?.name)
         onOpenGallery: screenName => root.toggleStash(screenName)
     }
 
@@ -148,6 +159,7 @@ Scope {
         stdout: StdioCollector {
             onStreamFinished: {
                 var sections = this.text.split("\n---HYPR_SPLIT---\n");
+                var specialWsByMonitor = {};
                 if (sections.length >= 1) {
                     try {
                         var monitors = JSON.parse(sections[0]);
@@ -160,6 +172,8 @@ Scope {
                                     continue;
                                 if (mon.activeWorkspace && typeof mon.activeWorkspace.id === "number" && mon.activeWorkspace.id > 0)
                                     activeMap[mon.name] = mon.activeWorkspace.id;
+                                if (mon.specialWorkspace && mon.specialWorkspace.name)
+                                    specialWsByMonitor[String(mon.specialWorkspace.name)] = String(mon.name);
                                 if (mon.focused)
                                     focusedMon = mon.name;
                             }
@@ -197,21 +211,31 @@ Scope {
                         var list = JSON.parse(sections[2]);
                         var counts = {};
                         var tiled = {};
+                        var wsFs = {};
+                        var specialFs = {};
                         if (Array.isArray(list)) {
                             for (var i = 0; i < list.length; i++) {
                                 var cl = list[i];
                                 if (!cl || cl.mapped === false || cl.hidden === true)
                                     continue;
+                                var isTrueFs = (Number(cl.fullscreen) & 2) !== 0;
+                                var wsName = (cl.workspace && cl.workspace.name) ? String(cl.workspace.name) : "";
+                                if (isTrueFs && wsName && specialWsByMonitor[wsName])
+                                    specialFs[specialWsByMonitor[wsName]] = true;
                                 var wsId = (cl.workspace && typeof cl.workspace.id === "number") ? cl.workspace.id : -1;
                                 if (wsId <= 0)
                                     continue;
                                 counts[wsId] = (counts[wsId] || 0) + 1;
                                 if (!cl.floating)
                                     tiled[wsId] = (tiled[wsId] || 0) + 1;
+                                if (isTrueFs)
+                                    wsFs[wsId] = true;
                             }
                         }
                         root.workspaceWindowCounts = counts;
                         root.workspaceTiledCounts = tiled;
+                        root.workspaceFullscreen = wsFs;
+                        root.monitorSpecialFullscreen = specialFs;
                         if (!root.wsCountsReady) {
                             root.wsCountsReady = true;
                             animEnableTimer.start();
@@ -261,7 +285,7 @@ Scope {
                 activeWindowInitProc.running = true;
             }
 
-            if (event.name === "aposwebappvisibility" || event.name === "openwindow" || event.name === "closewindow" || event.name === "movewindow" || event.name === "movewindowv2" || event.name === "changefloatingmode" || event.name === "workspace" || event.name === "workspacev2" || event.name === "createworkspace" || event.name === "createworkspacev2" || event.name === "destroyworkspace" || event.name === "destroyworkspacev2" || event.name === "moveworkspace" || event.name === "moveworkspacev2" || event.name === "renameworkspace" || event.name === "focusedmon" || event.name === "focusedmonv2" || event.name === "monitoradded" || event.name === "monitoraddedv2" || event.name === "monitorremoved" || event.name === "monitorremovedv2" || event.name === "configreloaded") {
+            if (event.name === "aposwebappvisibility" || event.name === "fullscreen" || event.name === "openwindow" || event.name === "closewindow" || event.name === "movewindow" || event.name === "movewindowv2" || event.name === "changefloatingmode" || event.name === "workspace" || event.name === "workspacev2" || event.name === "createworkspace" || event.name === "createworkspacev2" || event.name === "destroyworkspace" || event.name === "destroyworkspacev2" || event.name === "moveworkspace" || event.name === "moveworkspacev2" || event.name === "renameworkspace" || event.name === "focusedmon" || event.name === "focusedmonv2" || event.name === "monitoradded" || event.name === "monitoraddedv2" || event.name === "monitorremoved" || event.name === "monitorremovedv2" || event.name === "configreloaded") {
                 root.requestWsCountsRefresh();
             }
         }
@@ -1147,6 +1171,7 @@ Scope {
                 readonly property bool stashAttached: root.stashGalleryScreen === modelData.name
                 readonly property bool authorizing: authorization.isOpen && authorization.targetScreen === modelData
                 readonly property bool isWorkspaceEmpty: !stashAttached && (root.wallpaperSwitcherOpen || (screenWrapper.isWorkspacePill && stashActivityModel.count === 0 && !screenWrapper.barHoverHeld && !root.sysTrayExpanded && !trayOptionsPopup.isOpen))
+                readonly property bool isFullscreen: root.isFullscreenOn(modelData.name, screenWrapper.activeWsId)
                 onIsBarHoveredChanged: {
                     if (isBarHovered) {
                         barCollapseTimer.stop();
@@ -1168,7 +1193,7 @@ Scope {
 
                 Bar.BarAttachment {
                     screenName: screenWrapper.modelData.name
-                    barExpanded: root.isVisible && !screenWrapper.isWorkspaceEmpty
+                    barExpanded: root.isVisible && !screenWrapper.isWorkspaceEmpty && !screenWrapper.isFullscreen
                 }
 
                 Connections {

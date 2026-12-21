@@ -1,6 +1,7 @@
 use std::env;
 use std::fs::{self, File};
 use std::io::Read;
+use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
@@ -9,6 +10,26 @@ use std::time::{Duration, Instant};
 
 const SYSFS_DRIVER: &str = "/sys/bus/hid/drivers/apos-cmedia-jack";
 const HIDRAW_PATH: &str = "/dev/cmedia-jack-hidraw";
+const JACK_REPORT_ID: u8 = 0xf0;
+const JACK_STATUS_BYTES: usize = 16;
+
+// Linux _IOC(_IOC_READ | _IOC_WRITE, 'H', 0x07, JACK_STATUS_BYTES)
+const HIDIOCGFEATURE_16: usize =
+    (3usize << 30) | (JACK_STATUS_BYTES << 16) | ((b'H' as usize) << 8) | 0x07;
+
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    fn ioctl(fd: i32, request: usize, ...) -> i32;
+}
+
+fn decode_jack_byte(status: u8) -> Option<&'static str> {
+    // Insertion first reports 1, then 3 after impedance sense settles.
+    match status {
+        0 => Some("speaker"),
+        1 | 3 => Some("aux"),
+        _ => None,
+    }
+}
 
 fn parse_sysfs_route(raw: &str) -> Option<&'static str> {
     match raw.trim() {
@@ -19,14 +40,33 @@ fn parse_sysfs_route(raw: &str) -> Option<&'static str> {
 }
 
 fn parse_hid_report(buf: &[u8]) -> Option<&'static str> {
-    if buf.len() >= 3 && buf[0] == 0xf0 && buf[1] == 0x00 {
-        // Insertion first reports 1, then 3 after impedance sense settles.
-        return match buf[2] {
-            0 => Some("speaker"),
-            1 | 3 => Some("aux"),
-            _ => None,
-        };
+    if buf.len() >= 3 && buf[0] == JACK_REPORT_ID && buf[1] == 0x00 {
+        return decode_jack_byte(buf[2]);
     }
+    None
+}
+
+fn parse_feature_report(buf: &[u8]) -> Option<&'static str> {
+    if buf.len() >= 3 && buf[0] == JACK_REPORT_ID && buf[1] == 0x01 {
+        return decode_jack_byte(buf[2]);
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn feature_route(hidraw_path: &Path) -> Option<&'static str> {
+    let file = File::open(hidraw_path).ok()?;
+    let mut buf = [0u8; JACK_STATUS_BYTES];
+    buf[0] = JACK_REPORT_ID;
+    let ret = unsafe { ioctl(file.as_raw_fd(), HIDIOCGFEATURE_16, buf.as_mut_ptr()) };
+    if ret < 3 {
+        return None;
+    }
+    parse_feature_report(&buf[..ret as usize])
+}
+
+#[cfg(not(target_os = "linux"))]
+fn feature_route(_hidraw_path: &Path) -> Option<&'static str> {
     None
 }
 
@@ -84,9 +124,11 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from(HIDRAW_PATH));
 
     let (tx, rx) = mpsc::channel();
-    spawn_hidraw_reader(tx, hidraw);
+    spawn_hidraw_reader(tx, hidraw.clone());
 
     let mut hid_route: Option<&'static str> = None;
+    let mut queried_route: Option<&'static str> = None;
+    let mut last_query = Instant::now() - Duration::from_secs(10);
     let mut published: Option<&'static str> = None;
     let mut refresh = Instant::now();
 
@@ -95,7 +137,16 @@ fn main() {
             hid_route = Some(next);
         }
 
-        let route = sysfs_route(&driver).or(hid_route).unwrap_or("unknown");
+        let sysfs = sysfs_route(&driver);
+        if sysfs.is_none()
+            && hid_route.is_none()
+            && queried_route.is_none()
+            && last_query.elapsed() >= Duration::from_secs(2)
+        {
+            queried_route = feature_route(&hidraw);
+            last_query = Instant::now();
+        }
+        let route = sysfs.or(hid_route).or(queried_route).unwrap_or("unknown");
         if (published != Some(route) || Instant::now() >= refresh) && publish_route(route) {
             published = Some(route);
             refresh = Instant::now() + Duration::from_secs(10);
@@ -128,5 +179,17 @@ mod tests {
         assert_eq!(parse_sysfs_route("aux\n"), Some("aux"));
         assert_eq!(parse_sysfs_route("speaker\n"), Some("speaker"));
         assert_eq!(parse_sysfs_route("unknown\n"), None);
+    }
+
+    #[test]
+    fn parses_cmedia_feature_reports() {
+        assert_eq!(
+            parse_feature_report(&[0xf0, 0x01, 0x00, 0x00]),
+            Some("speaker")
+        );
+        assert_eq!(parse_feature_report(&[0xf0, 0x01, 0x01, 0x00]), Some("aux"));
+        assert_eq!(parse_feature_report(&[0xf0, 0x01, 0x03, 0x00]), Some("aux"));
+        assert_eq!(parse_feature_report(&[0xf0, 0x00, 0x01, 0x00]), None);
+        assert_eq!(parse_feature_report(&[0xf0, 0x01]), None);
     }
 }

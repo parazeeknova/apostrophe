@@ -283,12 +283,51 @@
           ExecStopPost = [ "${sleepHelper} hibernate-after" ];
         };
       };
+      # NixOS hooks nvidia-hibernate/nvidia-resume to suspend and hibernate, but
+      # not hybrid-sleep (which upowerd triggers on critical battery).
+      systemd.services.nvidia-hibernate = {
+        before = [ "systemd-hybrid-sleep.service" ];
+        requiredBy = [ "systemd-hybrid-sleep.service" ];
+      };
+      systemd.services.nvidia-resume = {
+        after = [ "systemd-hybrid-sleep.service" ];
+        requiredBy = [ "systemd-hybrid-sleep.service" ];
+      };
+      boot.extraModprobeConfig = ''
+        options nvidia NVreg_UseKernelSuspendNotifiers=0
+        options nvidia NVreg_TemporaryFilePath=/var/tmp
+      '';
       services.logind.settings.Login = {
         HandlePowerKey = "ignore";
         HandleLidSwitch = "suspend";
         HandleLidSwitchExternalPower = "ignore";
         HandleLidSwitchDocked = "ignore";
         InhibitDelayMaxSec = 15;
+      };
+
+      # Prevent stubborn background daemons (e.g. adb, bun/tsc) from stalling
+      # poweroff/reboot for the default 90 seconds per scope.
+      systemd.settings.Manager.DefaultTimeoutStopSec = "15s";
+      systemd.user.settings.Manager.DefaultTimeoutStopSec = "10s";
+
+      # Stop any running adb daemon cleanly before app scopes time out.
+      systemd.user.services.apos-adb-shutdown = {
+        description = "Stop adb server cleanly on session shutdown";
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStopSec = "5s";
+          ExecStart = "${pkgs.coreutils}/bin/true";
+          ExecStop = pkgs.writeShellScript "apos-adb-shutdown" ''
+            if ${pkgs.procps}/bin/pgrep -u "$(${pkgs.coreutils}/bin/id -u)" -x adb >/dev/null 2>&1; then
+              if command -v adb >/dev/null 2>&1; then
+                ${pkgs.coreutils}/bin/timeout 3s adb kill-server >/dev/null 2>&1 || true
+              fi
+              ${pkgs.procps}/bin/pkill -TERM -u "$(${pkgs.coreutils}/bin/id -u)" -x adb >/dev/null 2>&1 || true
+            fi
+          '';
+        };
       };
 
       # -- Bluetooth --
@@ -319,6 +358,10 @@
         powerManagement = {
           # NixOS configures VRAM preservation and the driver suspend hooks.
           enable = true;
+          # Use userspace nvidia-suspend/hibernate/resume hooks instead of
+          # kernel suspend notifiers (which trigger nv_restore_user_channels and
+          # black-screen hangs on hybrid-sleep/hibernate with driver 620.xx).
+          kernelSuspendNotifier = false;
           # Finegrained runtime PM requires PRIME offload; must stay off in dGPU-only mode.
           finegrained = false;
         };

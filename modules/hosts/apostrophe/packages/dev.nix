@@ -280,6 +280,7 @@
         mise
         ghidra-bin
         hopper
+        zed-editor
         jadx
         binwalk
         github-cli

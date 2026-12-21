@@ -75,7 +75,7 @@ const GTK_SETTINGS_MAPPINGS: [(&str, &str); 2] = [
     ),
 ];
 
-const THEME_TEMPLATE_MAPPINGS: [(&str, &str); 33] = [
+const THEME_TEMPLATE_MAPPINGS: [(&str, &str); 34] = [
     (
         "modules/features/wm/hyprland/hypr/modules/colors.lua.template",
         "hypr/colors.lua",
@@ -100,6 +100,10 @@ const THEME_TEMPLATE_MAPPINGS: [(&str, &str); 33] = [
     (
         "modules/features/shell/bat/themes/matugen.tmTheme.template",
         "bat/themes/matugen.tmTheme",
+    ),
+    (
+        "modules/features/shell/helix/themes/matugen.toml.template",
+        "helix/themes/matugen.toml",
     ),
     (
         "modules/features/shell/eza/theme.yml.template",

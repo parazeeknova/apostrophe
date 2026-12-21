@@ -2,6 +2,7 @@
 #include <linux/atomic.h>
 #include <linux/hid.h>
 #include <linux/module.h>
+#include <linux/slab.h>
 #include <linux/usb.h>
 #include <linux/version.h>
 
@@ -38,33 +39,64 @@ static enum jack_state cmedia_jack_decode(u8 status) {
 
 static void cmedia_jack_read_status(struct hid_device *hdev) {
     atomic_t *state = hid_get_drvdata(hdev);
-    u8 data[JACK_STATUS_BYTES] = {JACK_REPORT};
+    u8 *data;
     enum jack_state route;
     int ret;
 
-    /* The firmware answers GET_REPORT even without a feature descriptor. */
-    ret = hid_hw_raw_request(hdev, JACK_REPORT, data, sizeof(data),
-                             HID_FEATURE_REPORT, HID_REQ_GET_REPORT);
-    if (ret < 3 || data[0] != JACK_REPORT || data[1] != 1)
+    /* USB control transfers require DMA-safe heap memory, never stack memory.
+     */
+    data = kzalloc(JACK_STATUS_BYTES, GFP_KERNEL);
+    if (!data)
         return;
+    data[0] = JACK_REPORT;
+
+    /* The firmware answers GET_REPORT even without a feature descriptor. */
+    ret = hid_hw_raw_request(hdev, JACK_REPORT, data, JACK_STATUS_BYTES,
+                             HID_FEATURE_REPORT, HID_REQ_GET_REPORT);
+    if (ret < 0) {
+        hid_warn(hdev, "cmedia_jack: GET_REPORT failed: %d\n", ret);
+        kfree(data);
+        return;
+    }
+    if (ret < 3 || data[0] != JACK_REPORT || data[1] != 1) {
+        hid_dbg(
+            hdev,
+            "cmedia_jack: unexpected status reply (ret=%d, %02x %02x %02x)\n",
+            ret, ret > 0 ? data[0] : 0, ret > 1 ? data[1] : 0,
+            ret > 2 ? data[2] : 0);
+        kfree(data);
+        return;
+    }
 
     route = cmedia_jack_decode(data[2]);
+    kfree(data);
+
     /* Keep any newer input event received while the request was in flight. */
-    atomic_cmpxchg(state, JACK_UNKNOWN, route);
+    if (route != JACK_UNKNOWN &&
+        atomic_cmpxchg(state, JACK_UNKNOWN, route) == JACK_UNKNOWN) {
+        hid_info(hdev, "cmedia_jack: initial route=%s\n",
+                 route == JACK_AUX ? "aux" : "speaker");
+    }
 }
 
 static int cmedia_jack_event(struct hid_device *hdev, struct hid_report *report,
                              u8 *data, int size) {
     atomic_t *state = hid_get_drvdata(hdev);
     enum jack_state route;
+    enum jack_state previous;
 
     if (report->type != HID_INPUT_REPORT || report->id != JACK_REPORT ||
         size < 3 || data[1] != 0)
         return 0;
 
     route = cmedia_jack_decode(data[2]);
-    if (route != JACK_UNKNOWN)
-        atomic_set(state, route);
+    if (route != JACK_UNKNOWN) {
+        previous = atomic_xchg(state, route);
+        if (previous != route) {
+            hid_info(hdev, "cmedia_jack: event route=%s (raw=%u)\n",
+                     route == JACK_AUX ? "aux" : "speaker", data[2]);
+        }
+    }
 
     return 0;
 }

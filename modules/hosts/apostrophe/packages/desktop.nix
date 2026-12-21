@@ -160,12 +160,11 @@
         google-chrome
         vivaldi
         helium
+        brave-origin
         vesktop
         telegram-desktop
         phototonic
         qbittorrent-enhanced
-
-        # Bottles lives in the gaming module (apos.gaming.bottles).
 
         # -- Multi Media --
         freetube
@@ -245,6 +244,7 @@
         lm_sensors
         upower
         kdePackages.ark
+        wireshark
 
         # -- Security --
         seahorse
