@@ -13,9 +13,9 @@ const HIDRAW_PATH: &str = "/dev/cmedia-jack-hidraw";
 const JACK_REPORT_ID: u8 = 0xf0;
 const JACK_STATUS_BYTES: usize = 16;
 
-// Linux _IOC(_IOC_READ | _IOC_WRITE, 'H', 0x07, JACK_STATUS_BYTES)
-const HIDIOCGFEATURE_16: usize =
-    (3usize << 30) | (JACK_STATUS_BYTES << 16) | ((b'H' as usize) << 8) | 0x07;
+// Linux _IOC(_IOC_READ | _IOC_WRITE, 'H', 0x0a, JACK_STATUS_BYTES)
+const HIDIOCGINPUT_16: usize =
+    (3usize << 30) | (JACK_STATUS_BYTES << 16) | ((b'H' as usize) << 8) | 0x0a;
 
 #[cfg(target_os = "linux")]
 unsafe extern "C" {
@@ -54,11 +54,11 @@ fn parse_feature_report(buf: &[u8]) -> Option<&'static str> {
 }
 
 #[cfg(target_os = "linux")]
-fn feature_route(hidraw_path: &Path) -> Option<&'static str> {
+fn input_status_route(hidraw_path: &Path) -> Option<&'static str> {
     let file = File::open(hidraw_path).ok()?;
     let mut buf = [0u8; JACK_STATUS_BYTES];
     buf[0] = JACK_REPORT_ID;
-    let ret = unsafe { ioctl(file.as_raw_fd(), HIDIOCGFEATURE_16, buf.as_mut_ptr()) };
+    let ret = unsafe { ioctl(file.as_raw_fd(), HIDIOCGINPUT_16, buf.as_mut_ptr()) };
     if ret < 3 {
         return None;
     }
@@ -66,7 +66,7 @@ fn feature_route(hidraw_path: &Path) -> Option<&'static str> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn feature_route(_hidraw_path: &Path) -> Option<&'static str> {
+fn input_status_route(_hidraw_path: &Path) -> Option<&'static str> {
     None
 }
 
@@ -143,7 +143,7 @@ fn main() {
             && queried_route.is_none()
             && last_query.elapsed() >= Duration::from_secs(2)
         {
-            queried_route = feature_route(&hidraw);
+            queried_route = input_status_route(&hidraw);
             last_query = Instant::now();
         }
         let route = sysfs.or(hid_route).or(queried_route).unwrap_or("unknown");

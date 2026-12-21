@@ -49,8 +49,11 @@
                   shift
 
                   # The system activation service has no desktop session environment.
+                  # Keep gio on the local VFS so it never spawns gvfsd-fuse without D-Bus.
                   for mime; do
                     if ! run env \
+                      "GIO_USE_VFS=local" \
+                      "GVFS_DISABLE_FUSE=1" \
                       "XDG_DATA_DIRS=$profile/share:/run/current-system/sw/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
                       "PATH=$profile/bin:/run/current-system/sw/bin:$PATH" \
                       ${pkgs.glib.bin}/bin/gio mime "$mime" "$desktop"; then

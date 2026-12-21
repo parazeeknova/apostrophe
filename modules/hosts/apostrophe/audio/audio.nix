@@ -603,9 +603,9 @@
         ];
 
         hardware.bluetooth.settings.General = {
-          Enable = "Source,Sink,Media,Socket";
           ControllerMode = "dual";
           Experimental = true;
+          KernelExperimental = true;
           FastConnectable = true;
         };
 

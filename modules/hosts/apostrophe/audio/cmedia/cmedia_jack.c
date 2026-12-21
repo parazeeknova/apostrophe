@@ -50,9 +50,10 @@ static void cmedia_jack_read_status(struct hid_device *hdev) {
         return;
     data[0] = JACK_REPORT;
 
-    /* The firmware answers GET_REPORT even without a feature descriptor. */
+    /* The firmware answers GET_REPORT(INPUT) even without a feature descriptor.
+     */
     ret = hid_hw_raw_request(hdev, JACK_REPORT, data, JACK_STATUS_BYTES,
-                             HID_FEATURE_REPORT, HID_REQ_GET_REPORT);
+                             HID_INPUT_REPORT, HID_REQ_GET_REPORT);
     if (ret < 0) {
         hid_warn(hdev, "cmedia_jack: GET_REPORT failed: %d\n", ret);
         kfree(data);
