@@ -176,10 +176,13 @@ Scope {
             filteredApps = apps;
         } else {
             var temp = [];
-            var query = searchQuery.toLowerCase();
+            var query = trimmedQuery.toLowerCase();
+            var compactQuery = query.replace(/[-_\s]+/g, "");
             for (var i = 0; i < apps.length; i++) {
                 var app = apps[i];
-                if (app.name.toLowerCase().indexOf(query) !== -1 || app.exec.toLowerCase().indexOf(query) !== -1)
+                var name = (app.name || "").toLowerCase();
+                var exec = (app.exec || "").toLowerCase();
+                if (name.indexOf(query) !== -1 || exec.indexOf(query) !== -1 || (compactQuery !== "" && (name.replace(/[-_\s]+/g, "").indexOf(compactQuery) !== -1 || exec.replace(/[-_\s]+/g, "").indexOf(compactQuery) !== -1)))
                     temp.push(app);
             }
             filteredApps = temp;

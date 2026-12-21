@@ -140,6 +140,7 @@
             --replace-fail 'Exec=/opt/Z-Library/Z-Library' "Exec=$out/bin/z-library"
 
           makeWrapper "$out/opt/Z-Library/Z-Library" "$out/bin/z-library" \
+            --unset ELECTRON_RUN_AS_NODE \
             --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.buildInputs}" \
             --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
           runHook postInstall
