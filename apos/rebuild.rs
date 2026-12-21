@@ -45,7 +45,7 @@ const APP_UPDATERS: &[(&str, &[&str])] = &[
     ("modules/features/llms/default.nix", &["update_podman_mcp"]),
     (
         "modules/hosts/apostrophe/packages/desktop.nix",
-        &["update_blender"],
+        &["update_blender", "update_zlibrary"],
     ),
     (
         "modules/hosts/apostrophe/packages/dev.nix",
@@ -1320,6 +1320,7 @@ fn check_release(directory: &Path, updater: &str) -> Result {
         "update_cua" => "CUA",
         "update_podman_mcp" => "Podman MCP",
         "update_blender" => "Blender",
+        "update_zlibrary" => "Z-Library",
         "update_herdr" => "Herdr",
         "update_terminal_browser" => "Terminal Browser",
         "update_terminal_code" => "Terminal Code",

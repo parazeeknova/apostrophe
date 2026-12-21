@@ -382,6 +382,7 @@
             "update_t3code"
             "update_terminal_browser"
             "update_terminal_code"
+            "update_zlibrary"
             "wallpaper_thumb_watcher"
             "waybar_toggle"
             "world_clock"

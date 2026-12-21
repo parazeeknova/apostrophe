@@ -64,6 +64,96 @@
         '';
         meta.mainProgram = "blender";
       });
+      zlibrary = pkgs.stdenv.mkDerivation (finalAttrs: {
+        pname = "z-library";
+        version = "3.3.3";
+        src = pkgs.fetchurl {
+          url = "https://s3proxy-alp.cdn-zlib.sk/swfs_second_public_files/soft/desktop/Z-Library_${finalAttrs.version}_amd64.deb";
+          hash = "sha512-u0tLEVYbtMlTkHK0wodcxyNuovPvjbdVoo9Mj9DcTZToCjOR2vwz8uV7GHRqypr0g7rS+q42Q3BrDxR0gfrOSg==";
+        };
+
+        nativeBuildInputs = with pkgs; [
+          autoPatchelfHook
+          dpkg
+          makeWrapper
+        ];
+
+        buildInputs = with pkgs; [
+          alsa-lib
+          at-spi2-atk
+          at-spi2-core
+          atk
+          cairo
+          cups
+          dbus
+          expat
+          gdk-pixbuf
+          glib
+          gtk3
+          libappindicator-gtk3
+          libdrm
+          libgbm
+          libnotify
+          libsecret
+          libuuid
+          libx11
+          libxcb
+          libxcomposite
+          libxcursor
+          libxdamage
+          libxext
+          libxfixes
+          libxi
+          libxkbcommon
+          libxkbfile
+          libxrandr
+          libxrender
+          libxscrnsaver
+          libxtst
+          mesa
+          nspr
+          nss
+          pango
+          stdenv.cc.cc.lib
+          systemd
+          vulkan-loader
+        ];
+
+        dontConfigure = true;
+        dontBuild = true;
+        dontStrip = true;
+
+        unpackPhase = ''
+          runHook preUnpack
+          dpkg-deb -x "$src" .
+          runHook postUnpack
+        '';
+
+        installPhase = ''
+          runHook preInstall
+          mkdir -p "$out/opt" "$out/bin" "$out/share"
+          cp -a opt/Z-Library "$out/opt/Z-Library"
+          cp -a usr/share/applications "$out/share/applications"
+          cp -a usr/share/icons "$out/share/icons"
+
+          substituteInPlace "$out/share/applications/Z-Library.desktop" \
+            --replace-fail 'Exec=/opt/Z-Library/Z-Library' "Exec=$out/bin/z-library"
+
+          makeWrapper "$out/opt/Z-Library/Z-Library" "$out/bin/z-library" \
+            --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.buildInputs}" \
+            --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
+          runHook postInstall
+        '';
+
+        meta = {
+          description = "Z-Library Desktop application for Linux";
+          homepage = "https://z-lib.fm";
+          license = lib.licenses.unfree;
+          sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
+          platforms = [ "x86_64-linux" ];
+          mainProgram = "z-library";
+        };
+      });
       whatsappSlim =
         pkgs.runCommand "apos-whatsapp-slim"
           {
@@ -255,6 +345,7 @@
         zathuraPkgs.zathura_pdf_mupdf
         poppler-utils
         freeoffice
+        zlibrary
       ];
     };
 }

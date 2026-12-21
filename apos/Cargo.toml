@@ -1,6 +1,6 @@
 [package]
 name = "apos"
-version = "1.5.9"
+version = "1.6.0"
 edition = "2024"
 
 [workspace]
@@ -310,6 +310,10 @@ path = "src/bin/updates/update_terminal_browser.rs"
 [[bin]]
 name = "update_terminal_code"
 path = "src/bin/updates/update_terminal_code.rs"
+
+[[bin]]
+name = "update_zlibrary"
+path = "src/bin/updates/update_zlibrary.rs"
 
 [[bin]]
 name = "get_podman_status"
