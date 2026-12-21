@@ -26,6 +26,7 @@ local saved = state:load()
 local metadata = ImplMetadata("apos-audio")
 local applied = {}
 local surround = {}
+local dsp_mods = {}
 local loudness_mods = {}
 local loudness_nodes = {}
 local loudness_ref_db = {}
@@ -46,8 +47,6 @@ local startup_ready = false
 local mixer = Plugin.find("mixer-api")
 local analog_volumes = {}
 local log = Log.open_topic("apos-audio")
-local first_slot = 64
-local clear_slots = 10
 
 local default_metadata_om = ObjectManager({
 	Interest({
@@ -291,13 +290,16 @@ SimpleEventHook({
 		if not stereo then
 			return
 		end
-		local physical = om:lookup({
+		local target_name = (loudness_mods[name] and ("apos.loudness." .. name))
+			or (dsp_mods[name] and ("apos.dsp." .. name))
+			or name
+		local bypass_target = om:lookup({
 			type = "SiLinkable",
-			Constraint({ "node.name", "=", name }),
+			Constraint({ "node.name", "=", target_name }),
 		})
-		if physical and linking.canLink(props, physical) then
+		if bypass_target and linking.canLink(props, bypass_target) then
 			flags.can_passthrough = false
-			event:set_data("target", physical)
+			event:set_data("target", bypass_target)
 		end
 	end,
 }):register()
@@ -676,6 +678,198 @@ local function configure_surround(name, route, profile, mode, stage)
 	return true
 end
 
+local function json_escape(str)
+	return str:gsub('[%z\1-\31\\"]', function(ch)
+		if ch == "\\" then
+			return "\\\\"
+		elseif ch == '"' then
+			return '\\"'
+		elseif ch == "\n" then
+			return "\\n"
+		elseif ch == "\r" then
+			return "\\r"
+		elseif ch == "\t" then
+			return "\\t"
+		end
+		return string.format("\\u%04x", string.byte(ch))
+	end)
+end
+
+local function is_json_array(tbl)
+	local count = 0
+	for k in pairs(tbl) do
+		if type(k) ~= "number" or k < 1 or math.floor(k) ~= k then
+			return false
+		end
+		count = count + 1
+	end
+	return count == #tbl
+end
+
+local function json_encode(val)
+	local kind = type(val)
+	if val == nil then
+		return "null"
+	elseif kind == "boolean" then
+		return val and "true" or "false"
+	elseif kind == "number" then
+		if val ~= val or val == math.huge or val == -math.huge then
+			return "0"
+		end
+		if math.floor(val) == val and math.abs(val) < 9007199254740992 then
+			return string.format("%.0f", val)
+		end
+		return string.format("%.10g", val)
+	elseif kind == "string" then
+		return '"' .. json_escape(val) .. '"'
+	elseif kind == "table" then
+		if is_json_array(val) then
+			local parts = {}
+			for i = 1, #val do
+				parts[i] = json_encode(val[i])
+			end
+			return "[" .. table.concat(parts, ",") .. "]"
+		end
+		local keys = {}
+		for k in pairs(val) do
+			keys[#keys + 1] = tostring(k)
+		end
+		table.sort(keys)
+		local parts = {}
+		for i = 1, #keys do
+			local k = keys[i]
+			parts[i] = '"' .. json_escape(k) .. '":' .. json_encode(val[k])
+		end
+		return "{" .. table.concat(parts, ",") .. "}"
+	end
+	return "null"
+end
+
+local function prefix_port(port, prefix)
+	local node_part, rest = port:match("^([^:]+):(.+)$")
+	if node_part and rest then
+		return prefix .. node_part .. ":" .. rest
+	end
+	return prefix .. port
+end
+
+-- Merge graph_list (ordered last-to-run -> first-to-run, matching the legacy
+-- audioconvert.filter-graph slot ordering) into a single filter-chain graph.
+local function merge_dsp_graphs(graph_list)
+	if #graph_list == 0 then
+		return nil
+	end
+	if #graph_list == 1 then
+		return graph_list[1]
+	end
+	local nodes_out = {}
+	local links_out = {}
+	local first_inputs
+	local prev_outputs
+	local stage = 0
+	for i = #graph_list, 1, -1 do
+		local ok, parsed = pcall(function()
+			return Json.Raw(graph_list[i]):parse()
+		end)
+		if not ok or type(parsed) ~= "table" or type(parsed.nodes) ~= "table" then
+			return nil
+		end
+		stage = stage + 1
+		local prefix = "s" .. stage .. "_"
+		for _, gnode in ipairs(parsed.nodes) do
+			local copy = {}
+			for k, v in pairs(gnode) do
+				copy[k] = v
+			end
+			if type(copy.name) == "string" then
+				copy.name = prefix .. copy.name
+			end
+			nodes_out[#nodes_out + 1] = copy
+		end
+		if type(parsed.links) == "table" then
+			for _, link in ipairs(parsed.links) do
+				links_out[#links_out + 1] = {
+					output = prefix_port(link.output, prefix),
+					input = prefix_port(link.input, prefix),
+				}
+			end
+		end
+		local stage_inputs = {}
+		for ch, port in ipairs(parsed.inputs or {}) do
+			stage_inputs[ch] = prefix_port(port, prefix)
+		end
+		local stage_outputs = {}
+		for ch, port in ipairs(parsed.outputs or {}) do
+			stage_outputs[ch] = prefix_port(port, prefix)
+		end
+		if not first_inputs then
+			first_inputs = stage_inputs
+		end
+		if prev_outputs then
+			for ch = 1, math.min(#prev_outputs, #stage_inputs) do
+				links_out[#links_out + 1] = {
+					output = prev_outputs[ch],
+					input = stage_inputs[ch],
+				}
+			end
+		end
+		prev_outputs = stage_outputs
+	end
+	return json_encode({
+		nodes = nodes_out,
+		links = links_out,
+		inputs = first_inputs or {},
+		outputs = prev_outputs or {},
+	})
+end
+
+local function unload_dsp(name)
+	local loaded = dsp_mods[name]
+	if loaded then
+		loaded:unload()
+		dsp_mods[name] = nil
+	end
+end
+
+local function configure_dsp(name, graph_list)
+	unload_dsp(name)
+	local merged = merge_dsp_graphs(graph_list)
+	if not merged then
+		return
+	end
+	local filter_name = "apos.dsp." .. name
+	local arguments = Json.Object({
+		["node.description"] = "Apostrophe DSP",
+		["filter.graph"] = Json.Raw(merged),
+		["capture.props"] = Json.Object({
+			["node.name"] = filter_name,
+			["media.class"] = "Audio/Sink",
+			["audio.position"] = Json.Array({ "FL", "FR" }),
+			["filter.smart"] = true,
+			["filter.smart.name"] = filter_name,
+			["filter.smart.after"] = Json.Array({
+				"apos.loudness." .. name,
+				"apos.surround." .. name,
+			}),
+			["filter.smart.target"] = Json.Object({ ["node.name"] = name }),
+		}),
+		["playback.props"] = Json.Object({
+			["node.name"] = filter_name .. ".playback",
+			["audio.position"] = Json.Array({ "FL", "FR" }),
+			["node.passive"] = true,
+			["node.dont-fallback"] = true,
+			["node.linger"] = true,
+			["stream.dont-remix"] = true,
+		}),
+	})
+	local ok, mod = pcall(LocalModule, "libpipewire-module-filter-chain", arguments:to_string(), {})
+	if not ok or not mod then
+		log:warning("Could not load DSP filter-chain for " .. name .. ": " .. tostring(mod))
+		return
+	end
+	dsp_mods[name] = mod
+end
+
 local function graphs_equal(a, b)
 	if not a or not b or #a ~= #b then
 		return false
@@ -836,21 +1030,7 @@ local function apply(node)
 	end
 
 	if graphs_changed then
-		for index = 1, math.max(#graph_list, previous and #previous.graphs or clear_slots) do
-			if not previous or previous.graphs[index] ~= graph_list[index] then
-				node:set_params(
-					"Props",
-					Pod.Object({
-						"Spa:Pod:Object:Param:Props",
-						"Props",
-						params = Pod.Struct({
-							"audioconvert.filter-graph." .. (first_slot + index - 1),
-							graph_list[index] or Pod.None(),
-						}),
-					})
-				)
-			end
-		end
+		configure_dsp(name, graph_list)
 	end
 
 	local changed = graphs_changed
@@ -1223,6 +1403,7 @@ nodes:connect("object-removed", function(_, node)
 	local name = node.properties["node.name"]
 	if name then
 		analog_volumes[node["bound-id"]] = nil
+		unload_dsp(name)
 		unload_loudness(name)
 		unload_surround(name)
 		applied[name] = nil
