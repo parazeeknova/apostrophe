@@ -128,24 +128,26 @@ fn extract_field(block: &str, prefix: &str, suffix: &str) -> Option<String> {
     Some(block[start..start + end].to_owned())
 }
 
+struct CapPin<'a> {
+    version: &'a str,
+    url: &'a str,
+    hash: &'a str,
+}
+
 fn replace_in_block(
     content: &str,
     marker: &str,
-    old_version: &str,
-    new_version: &str,
-    old_url: &str,
-    new_url: &str,
-    old_hash: &str,
-    new_hash: &str,
+    current: &CapPin<'_>,
+    next: &CapPin<'_>,
 ) -> Option<String> {
     let (start, end) = find_block_range(content, marker)?;
     let block = &content[start..end];
-    let ver_from = format!("version = \"{old_version}\";");
-    let ver_to = format!("version = \"{new_version}\";");
-    let url_from = format!("url = \"{old_url}\";");
-    let url_to = format!("url = \"{new_url}\";");
-    let hash_from = format!("hash = \"{old_hash}\";");
-    let hash_to = format!("hash = \"{new_hash}\";");
+    let ver_from = format!("version = \"{}\";", current.version);
+    let ver_to = format!("version = \"{}\";", next.version);
+    let url_from = format!("url = \"{}\";", current.url);
+    let url_to = format!("url = \"{}\";", next.url);
+    let hash_from = format!("hash = \"{}\";", current.hash);
+    let hash_to = format!("hash = \"{}\";", next.hash);
     if !block.contains(&ver_from) || !block.contains(&url_from) || !block.contains(&hash_from) {
         return None;
     }
@@ -186,17 +188,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let new_hash = prefetch_hash(&release.deb_url)?;
-    let updated = replace_in_block(
-        &content,
-        BLOCK_MARKER,
-        &current_ver,
-        &release.version,
-        &current_url,
-        &release.deb_url,
-        &current_hash,
-        &new_hash,
-    )
-    .ok_or("Failed to update cap in desktop.nix")?;
+    let current = CapPin {
+        version: &current_ver,
+        url: &current_url,
+        hash: &current_hash,
+    };
+    let next = CapPin {
+        version: &release.version,
+        url: &release.deb_url,
+        hash: &new_hash,
+    };
+    let updated = replace_in_block(&content, BLOCK_MARKER, &current, &next)
+        .ok_or("Failed to update cap in desktop.nix")?;
     atomic_write(path, updated.as_bytes())?;
     println!("Updated Cap from {current_ver} to {}", release.version);
     Ok(())
@@ -247,17 +250,17 @@ mod tests {
         };
       });
 "#;
-        let updated = replace_in_block(
-            nix,
-            BLOCK_MARKER,
-            "0.7.1",
-            "0.7.2",
-            "https://cdn.crabnebula.app/asset/OLD",
-            "https://cdn.crabnebula.app/asset/NEW",
-            "sha256-old",
-            "sha256-new",
-        )
-        .expect("updated");
+        let current = CapPin {
+            version: "0.7.1",
+            url: "https://cdn.crabnebula.app/asset/OLD",
+            hash: "sha256-old",
+        };
+        let next = CapPin {
+            version: "0.7.2",
+            url: "https://cdn.crabnebula.app/asset/NEW",
+            hash: "sha256-new",
+        };
+        let updated = replace_in_block(nix, BLOCK_MARKER, &current, &next).expect("updated");
         assert!(updated.contains("pname = \"z-library\";\n        version = \"0.7.1\";"));
         assert!(updated.contains("pname = \"cap\";\n        version = \"0.7.2\";"));
         assert!(updated.contains("url = \"https://cdn.crabnebula.app/asset/NEW\";"));
