@@ -94,7 +94,7 @@ A full `apos update` runs app checks alongside Tack, then refreshes both Cargo w
 
 SOPS and age keep encrypted configuration in [`secrets/secrets.yaml`](../secrets/secrets.yaml). For your own deployment, generate an age key at `~/.config/sops/age/keys.txt`, set its public recipient in [`.sops.yaml`](../.sops.yaml), and encrypt your own YAML for the `secrets/secrets.yaml` path. Keep the private key and plaintext outside the checkout.
 
-The full Apostrophe configuration declares these ten keys. Home Manager declares the OpenCode, Pi, and Hermes MCP credentials independently of the `apostrophe.secrets.enable` flag.
+The full Apostrophe configuration declares these nine keys. Home Manager declares the OpenCode, Pi, and Hermes MCP credentials independently of the `apostrophe.secrets.enable` flag.
 
 | YAML key                    | Used by                                                      | Declared when                                          |
 | --------------------------- | ------------------------------------------------------------ | ------------------------------------------------------ |
@@ -107,7 +107,6 @@ The full Apostrophe configuration declares these ten keys. Home Manager declares
 | `hive-api-key`              | Hive requests from OpenCode                                  | OpenCode                                               |
 | `meta-api-key`              | Meta API access from OpenCode                                | OpenCode                                               |
 | `openobserve-authorization` | Authorization header for the OpenObserve MCP server          | Pi and Hermes MCP configuration                        |
-| `dokploy-api-key`           | API key for the Dokploy MCP server                           | Pi and Hermes MCP configuration                        |
 
 Public Wallhaven downloads work without a usable API key. The NixOS Stash module still declares the SOPS entry when enabled. [System secrets module](../modules/hosts/apostrophe/system/secrets.nix) · [OpenCode module](../modules/features/shell/opencode/default.nix) · [Pi and Hermes module](../modules/features/llms/default.nix) · [Wallpaper Stash setup](../modules/features/wm/wallpaper-stash/README.md)
 

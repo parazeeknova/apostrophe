@@ -120,18 +120,6 @@
               url = "https://o11y.asocialmedia.cc/agent-mcp";
               headers.Authorization = config.sops.placeholder.openobserve-authorization;
             };
-            dokploy-primary = {
-              command = lib.getExe' pkgs.nodejs "npx";
-              args = [
-                "--yes"
-                "@dokploy/mcp@0.30.7"
-              ];
-              env = {
-                DOKPLOY_URL = "https://dash.przknv.cc";
-                DOKPLOY_API_KEY = config.sops.placeholder.dokploy-api-key;
-                DOKPLOY_REDACT_ENV = "true";
-              };
-            };
             podman.command = lib.getExe podmanMcp;
           };
 
@@ -139,7 +127,6 @@
 
           sops.secrets = {
             openobserve-authorization = { };
-            dokploy-api-key = { };
           };
 
           sops.templates = {

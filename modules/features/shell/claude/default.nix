@@ -167,9 +167,6 @@ in
                 openobserve = aposMcp.openobserve // {
                   type = "http";
                 };
-                dokploy-primary = aposMcp.dokploy-primary // {
-                  type = "stdio";
-                };
                 podman = aposMcp.podman // {
                   type = "stdio";
                 };

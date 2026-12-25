@@ -32,16 +32,6 @@
             [mcp_servers.openobserve.http_headers]
             Authorization = "${aposMcp.openobserve.headers.Authorization}"
 
-            [mcp_servers.dokploy-primary]
-            command = "${aposMcp.dokploy-primary.command}"
-            args = ${builtins.toJSON aposMcp.dokploy-primary.args}
-            startup_timeout_sec = 60
-
-            [mcp_servers.dokploy-primary.env]
-            DOKPLOY_URL = "${aposMcp.dokploy-primary.env.DOKPLOY_URL}"
-            DOKPLOY_API_KEY = "${aposMcp.dokploy-primary.env.DOKPLOY_API_KEY}"
-            DOKPLOY_REDACT_ENV = "${aposMcp.dokploy-primary.env.DOKPLOY_REDACT_ENV}"
-
             [mcp_servers.podman]
             command = "${aposMcp.podman.command}"
           '';

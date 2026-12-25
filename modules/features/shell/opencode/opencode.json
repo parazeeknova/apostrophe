@@ -80,16 +80,6 @@
         "oauth": false,
         "timeout": { "startup": 30000 }
       },
-      "dokploy-primary": {
-        "type": "local",
-        "command": ["npx", "--yes", "@dokploy/mcp@0.30.7"],
-        "environment": {
-          "DOKPLOY_URL": "https://dash.przknv.cc",
-          "DOKPLOY_API_KEY": "{file:~/.config/sops-nix/secrets/dokploy-api-key}",
-          "DOKPLOY_REDACT_ENV": "true"
-        },
-        "timeout": { "startup": 60000 }
-      },
       "podman": {
         "type": "local",
         "command": ["podman-mcp-server"]

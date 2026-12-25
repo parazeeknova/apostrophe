@@ -28,7 +28,7 @@ in
                   serverUrl = aposMcp.openobserve.url;
                   inherit (aposMcp.openobserve) headers;
                 };
-                inherit (aposMcp) dokploy-primary podman;
+                inherit (aposMcp) podman;
               };
             }
           );
