@@ -524,7 +524,14 @@ fn run() -> Result<i32> {
             fixes.insert(path.clone(), formatted);
         }
     }
-    let bumped_version = versioning::apply(check, &snapshot, &entries, &mut originals, &mut fixes)?;
+    let bumped_version = versioning::apply(
+        check,
+        &changed,
+        &snapshot,
+        &entries,
+        &mut originals,
+        &mut fixes,
+    )?;
     if !fixes.is_empty() {
         if check {
             let paths: Vec<_> = fixes

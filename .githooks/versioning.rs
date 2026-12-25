@@ -161,26 +161,57 @@ enum TargetKind {
     CargoLock(&'static [&'static str]),
 }
 
-const TARGETS: &[(&str, TargetKind)] = &[
-    ("VERSION", TargetKind::VersionFile),
-    ("apos/Cargo.toml", TargetKind::CargoToml),
+#[derive(Clone, Copy)]
+enum TargetGroup {
+    Repo,
+    Apos,
+    Caret,
+}
+
+const TARGETS: &[(&str, TargetGroup, TargetKind)] = &[
+    ("VERSION", TargetGroup::Repo, TargetKind::VersionFile),
+    ("apos/Cargo.toml", TargetGroup::Apos, TargetKind::CargoToml),
     (
         "apos/notifications/helpers/Cargo.toml",
+        TargetGroup::Apos,
         TargetKind::CargoToml,
     ),
     (
         "apos/Cargo.lock",
+        TargetGroup::Apos,
         TargetKind::CargoLock(&["apos", "apos_notification_helpers"]),
     ),
     (
         "modules/features/wm/caret-suggestions/Cargo.toml",
+        TargetGroup::Caret,
         TargetKind::CargoToml,
     ),
     (
         "modules/features/wm/caret-suggestions/Cargo.lock",
+        TargetGroup::Caret,
         TargetKind::CargoLock(&["apos-caret"]),
     ),
 ];
+
+fn apos_changed(changed: &BTreeSet<PathBuf>) -> bool {
+    changed.iter().any(|path| {
+        path.starts_with("apos/src")
+            || path.starts_with("apos/notifications")
+            || path.starts_with("apos/presets")
+            || path.starts_with("apos/launcher")
+            || path == Path::new("apos/Cargo.toml")
+            || path == Path::new("apos/Cargo.lock")
+    })
+}
+
+fn caret_changed(changed: &BTreeSet<PathBuf>) -> bool {
+    changed.iter().any(|path| {
+        path.starts_with("modules/features/wm/caret-suggestions/src")
+            || path.starts_with("modules/features/wm/caret-suggestions/data")
+            || path == Path::new("modules/features/wm/caret-suggestions/Cargo.toml")
+            || path == Path::new("modules/features/wm/caret-suggestions/Cargo.lock")
+    })
+}
 
 fn update_target(kind: &TargetKind, bytes: &[u8], version: &str) -> Result<Vec<u8>> {
     match kind {
@@ -192,6 +223,7 @@ fn update_target(kind: &TargetKind, bytes: &[u8], version: &str) -> Result<Vec<u
 
 pub fn apply(
     check: bool,
+    changed: &BTreeSet<PathBuf>,
     snapshot: &Path,
     entries: &Index,
     originals: &mut BTreeMap<PathBuf, Vec<u8>>,
@@ -201,6 +233,9 @@ pub fn apply(
     let Some(version_entry) = entries.get(version_path) else {
         return Ok(None);
     };
+
+    let sync_apos = apos_changed(changed);
+    let sync_caret = caret_changed(changed);
 
     let staged_bytes = if originals.contains_key(version_path) {
         fs::read(snapshot.join(version_path))?
@@ -218,7 +253,13 @@ pub fn apply(
     let version_str = target_version.format();
 
     let mut changed_any = false;
-    for (rel, kind) in TARGETS {
+    for (rel, group, kind) in TARGETS {
+        match group {
+            TargetGroup::Repo => {}
+            TargetGroup::Apos if !sync_apos => continue,
+            TargetGroup::Caret if !sync_caret => continue,
+            TargetGroup::Apos | TargetGroup::Caret => {}
+        }
         let path = PathBuf::from(rel);
         let Some(entry) = entries.get(&path) else {
             continue;
@@ -295,5 +336,26 @@ mod tests {
         assert!(text.contains("name = \"apos\"\nversion = \"0.1.0\""));
         assert!(text.contains("name = \"other\"\nversion = \"0.0.1\""));
         assert!(text.contains("name = \"apos_notification_helpers\"\nversion = \"0.1.0\""));
+    }
+
+    #[test]
+    fn detects_only_relevant_crate_changes() {
+        let nix_only: BTreeSet<_> = [PathBuf::from("modules/hosts/apostrophe/configuration.nix")]
+            .into_iter()
+            .collect();
+        assert!(!apos_changed(&nix_only));
+        assert!(!caret_changed(&nix_only));
+
+        let apos_edit: BTreeSet<_> = [PathBuf::from("apos/src/gpu.rs")].into_iter().collect();
+        assert!(apos_changed(&apos_edit));
+        assert!(!caret_changed(&apos_edit));
+
+        let caret_edit: BTreeSet<_> = [PathBuf::from(
+            "modules/features/wm/caret-suggestions/src/main.rs",
+        )]
+        .into_iter()
+        .collect();
+        assert!(!apos_changed(&caret_edit));
+        assert!(caret_changed(&caret_edit));
     }
 }

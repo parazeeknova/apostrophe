@@ -4,6 +4,26 @@
     let
       inherit (pkgs) lib;
       aposVersion = lib.trim (builtins.readFile ../../VERSION);
+      aposCrateVersion = (lib.importTOML ../../apos/Cargo.toml).package.version;
+      aposSrc =
+        extra:
+        lib.fileset.toSource {
+          root = ../../apos;
+          fileset = lib.fileset.unions (
+            [
+              ../../apos/Cargo.lock
+              ../../apos/Cargo.toml
+              ../../apos/notifications/helpers
+              ../../apos/src/lib.rs
+              ../../apos/src/gpu.rs
+              ../../apos/src/power
+              ../../apos/src/storage
+              ../../apos/src/system
+              ../../apos/src/wallpaper
+            ]
+            ++ extra
+          );
+        };
       # Nixpkgs can ship a newer stable toolchain alongside its default.
       rustPackages =
         lib.foldl'
@@ -106,8 +126,8 @@
       packages.forge = forge;
       packages.apos-log = buildApos {
         pname = "apos-log";
-        version = aposVersion;
-        src = ../../apos;
+        version = aposCrateVersion;
+        src = aposSrc [ ../../apos/launcher/log.rs ];
         cargoLock.lockFile = ../../apos/Cargo.lock;
         buildFeatures = [ "update-log" ];
         cargoBuildFlags = [
@@ -131,8 +151,11 @@
       };
       packages.apos-desktop = buildApos {
         pname = "apos-desktop";
-        version = aposVersion;
-        src = ../../apos;
+        version = aposCrateVersion;
+        src = aposSrc [
+          ../../apos/src/bin/desktop
+          ../../apos/presets
+        ];
         cargoLock.lockFile = ../../apos/Cargo.lock;
         cargoBuildFlags = [
           "--bin"
@@ -266,8 +289,8 @@
 
       packages.apos-freeze-sample = buildApos {
         pname = "apos-freeze-sample";
-        version = aposVersion;
-        src = ../../apos;
+        version = aposCrateVersion;
+        src = aposSrc [ ../../apos/src/bin/system/freeze ];
         cargoLock.lockFile = ../../apos/Cargo.lock;
         nativeBuildInputs = [ pkgs.makeWrapper ];
         cargoBuildFlags = [
@@ -286,8 +309,8 @@
 
       packages.apos-sleep = buildApos {
         pname = "apos-sleep";
-        version = aposVersion;
-        src = ../../apos;
+        version = aposCrateVersion;
+        src = aposSrc [ ../../apos/src/bin/power/sleep.rs ];
         cargoLock.lockFile = ../../apos/Cargo.lock;
         nativeBuildInputs = [ pkgs.pkg-config ];
         buildInputs = [ pkgs.sqlite ];
@@ -304,8 +327,8 @@
 
       packages.apos-notification-qml = buildApos {
         pname = "apos-notification-qml";
-        version = aposVersion;
-        src = ../../apos;
+        version = aposCrateVersion;
+        src = aposSrc [ ../../apos/notifications/qml ];
         cargoLock.lockFile = ../../apos/Cargo.lock;
         cargoBuildFlags = [
           "-p"
@@ -394,7 +417,7 @@
         in
         buildApos {
           pname = "apos-runtime";
-          version = aposVersion;
+          version = aposCrateVersion;
           src = pkgs.lib.fileset.toSource {
             root = ../../apos;
             fileset = pkgs.lib.fileset.unions [
@@ -464,8 +487,8 @@
 
       packages.apos-webapp = buildApos {
         pname = "apos-webapp";
-        version = aposVersion;
-        src = ../../apos;
+        version = aposCrateVersion;
+        src = aposSrc [ ../../apos/src/bin/desktop ];
         cargoLock.lockFile = ../../apos/Cargo.lock;
         cargoBuildFlags = [
           "--bin"

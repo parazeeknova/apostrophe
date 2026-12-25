@@ -13,7 +13,7 @@ let
 in
 rustPlatform.buildRustPackage {
   pname = "apos-caret";
-  version = lib.trim (builtins.readFile ../../../../../VERSION);
+  version = (lib.importTOML ../Cargo.toml).package.version;
   src = lib.cleanSourceWith {
     src = lib.cleanSource ../.;
     filter = path: type: !(type == "directory" && baseNameOf path == "target");

@@ -22,8 +22,22 @@ let
 in
 buildApos {
   pname = "wallpaper-stash";
-  version = lib.trim (builtins.readFile ../../../../../VERSION);
-  src = lib.cleanSource ../../../../../apos;
+  version = (lib.importTOML ../../../../../apos/Cargo.toml).package.version;
+  src = lib.fileset.toSource {
+    root = ../../../../../apos;
+    fileset = lib.fileset.unions [
+      ../../../../../apos/Cargo.lock
+      ../../../../../apos/Cargo.toml
+      ../../../../../apos/notifications/helpers
+      ../../../../../apos/src/lib.rs
+      ../../../../../apos/src/gpu.rs
+      ../../../../../apos/src/power
+      ../../../../../apos/src/storage
+      ../../../../../apos/src/system
+      ../../../../../apos/src/wallpaper
+      ../../../../../apos/src/bin/theme/stash
+    ];
+  };
   cargoLock.lockFile = ../../../../../apos/Cargo.lock;
   buildFeatures = [ "wallpaper-stash" ];
   cargoBuildFlags = [
