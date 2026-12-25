@@ -1,6 +1,6 @@
 [package]
 name = "apos"
-version = "1.6.8"
+version = "1.6.9"
 edition = "2024"
 
 [workspace]
@@ -295,6 +295,10 @@ path = "src/bin/updates/update_cua.rs"
 [[bin]]
 name = "update_flea"
 path = "src/bin/updates/update_flea.rs"
+
+[[bin]]
+name = "update_gitkraken"
+path = "src/bin/updates/update_gitkraken.rs"
 
 [[bin]]
 name = "update_herdr"

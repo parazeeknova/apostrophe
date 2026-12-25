@@ -376,6 +376,7 @@
             "update_bun"
             "update_cua"
             "update_flea"
+            "update_gitkraken"
             "update_herdr"
             "update_podman_mcp"
             "update_portless"

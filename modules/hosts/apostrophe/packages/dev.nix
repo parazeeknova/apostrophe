@@ -163,13 +163,51 @@
           sha256 = "13ivad1jr0ms3np8kj3rn61w6l9qfnppf68zyh5xvhqj63a710m8";
         };
       });
+      gitkraken = pkgs.gitkraken.overrideAttrs (oldAttrs: rec {
+        version = "12.8.0";
+
+        src = pkgs.fetchzip {
+          url = "https://api.gitkraken.dev/releases/production/linux/x64/${version}/gitkraken-amd64.tar.gz";
+          hash = "sha256-fUHxMBDMfW0QfdeUy7f6R1Oi88eCqILA9I/kEOXa2b8=";
+        };
+
+        postFixup = ''
+          pushd $out/share/gitkraken
+          for file in gitkraken chrome-sandbox chrome_crashpad_handler; do
+            patchelf --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" $file
+          done
+
+          for file in $(find . -type f \( -name \*.node -o -name gitkraken -o -name git -o -name git-\* -o -name scalar -o -name \*.so\* \) ); do
+            patchelf --set-rpath ${oldAttrs.libPath}:$out/share/gitkraken $file || true
+          done
+          popd
+
+          # SSL and permissions fix for bundled nodegit (removed in 12.8.0+)
+          nodegit_dir="$out/share/gitkraken/resources/app.asar.unpacked/node_modules/@axosoft/nodegit/build/Release"
+          if [ -d "$nodegit_dir" ]; then
+            pushd "$nodegit_dir"
+            mv nodegit-x64-ubuntu-20.node nodegit-x64-ubuntu-20-ssl-1.1.1.node
+            mv nodegit-x64-ubuntu-20-ssl-static.node nodegit-x64-ubuntu-20.node
+            chmod 755 nodegit-x64-ubuntu-20.node
+            popd
+          fi
+
+          # Devendor bundled git
+          rm -rf $out/share/gitkraken/resources/app.asar.unpacked/git
+          ln -s ${pkgs.git} $out/share/gitkraken/resources/app.asar.unpacked/git
+
+          makeWrapper $out/share/gitkraken/gitkraken $out/bin/gitkraken \
+            --set GIT_SSL_CAINFO "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt" \
+            "''${gappsWrapperArgs[@]}"
+        '';
+      });
       t3code = pkgs.appimageTools.wrapType2 rec {
         pname = "t3code";
-        version = "0.1.18-nightly.20261225.6761";
+        version = "0.1.18-nightly.20261225.6774";
 
         src = pkgs.fetchurl {
           url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/T3-Code-Nightly-x86_64.AppImage";
-          hash = "sha512-iYMjTDRJMUF3tlxPOYOPycV3aNNgIcUjC041mhdzW+57xzXo4T9+ZTGlkBUBYc+Exsjh6cOW+OZVKdzTXmQ7og==";
+          hash = "sha512-jiBoQfaZeMQMP5AMC6Au/05hCjEl22f3BnGejQL/lp15E7CEKyo4iOMnIxXwxm03QO3ZjxYCgsK32ND92ejzsg==";
         };
 
         extraPkgs =

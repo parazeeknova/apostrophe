@@ -55,6 +55,7 @@ const APP_UPDATERS: &[(&str, &[&str])] = &[
             "update_terminal_browser",
             "update_terminal_code",
             "update_bun",
+            "update_gitkraken",
             "update_t3code",
         ],
     ),
@@ -1432,6 +1433,7 @@ fn check_release(directory: &Path, updater: &str) -> Result {
         "update_terminal_browser" => "Terminal Browser",
         "update_terminal_code" => "Terminal Code",
         "update_bun" => "Bun",
+        "update_gitkraken" => "GitKraken",
         "update_t3code" => "T3 Code",
         _ => updater,
     };
