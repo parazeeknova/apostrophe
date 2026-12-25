@@ -446,6 +446,19 @@
           gnome-keyring = prev.gnome-keyring.overrideAttrs (oldAttrs: {
             patches = (oldAttrs.patches or [ ]) ++ [ ./gnome-keyring-unlock-default.patch ];
           });
+          # gnustep-base 1.29.0 fails to build with Clang 23: the
+          # constant-string configure probe fails -Wincompatible-pointer-types
+          # and NSBackgroundActivityScheduler.h puts __block on an ivar.
+          gnustep-base = prev.gnustep-base.overrideAttrs (oldAttrs: {
+            postPatch = (oldAttrs.postPatch or "") + ''
+              substituteInPlace config/config.constant-string-class.m \
+                --replace-fail 'FooConstantString *string = @"Antonio Valente";' \
+                               'FooConstantString *string = (FooConstantString *)@"Antonio Valente";'
+              substituteInPlace Headers/Foundation/NSBackgroundActivityScheduler.h \
+                --replace-fail 'BLOCK_SCOPE GSScheduledBlock _block;' \
+                               'GSScheduledBlock _block;'
+            '';
+          });
           hyprland = prev.hyprland.overrideAttrs (oldAttrs: {
             buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.glaze ];
             patches = (oldAttrs.patches or [ ]) ++ [ ./hyprland-startup-wallpaper.patch ];
