@@ -121,6 +121,7 @@
       # Enable common container config files in /etc/containers
       virtualisation.containers = {
         enable = true;
+        containersConf.settings.engine.compose_warning_logs = false;
         registries.settings = {
           unqualified-search-registries = [ "docker.io" ];
         };
