@@ -19,6 +19,7 @@ rustPlatform.buildRustPackage {
     filter = path: type: !(type == "directory" && baseNameOf path == "target");
   };
   cargoLock.lockFile = ../Cargo.lock;
+  doCheck = false;
   nativeBuildInputs = [ makeWrapper ];
   buildInputs = [ sqlite ];
 

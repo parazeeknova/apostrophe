@@ -83,6 +83,9 @@
             };
           }
           // {
+            # Skip cargo test during apos switch / apos update builds; run
+            # tests explicitly via cargo/forge instead.
+            doCheck = args.doCheck or false;
             preBuild =
               forgeBuildEnvironment
               + ''
