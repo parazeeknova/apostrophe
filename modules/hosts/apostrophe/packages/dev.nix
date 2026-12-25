@@ -177,7 +177,7 @@
             patchelf --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" $file
           done
 
-          for file in $(find . -type f \( -name \*.node -o -name gitkraken -o -name git -o -name git-\* -o -name scalar -o -name \*.so\* \) ); do
+          for file in $(find . -type f \( -name \*.node -o -name gitkraken -o -name chrome-sandbox -o -name chrome_crashpad_handler -o -name git -o -name git-\* -o -name scalar -o -name \*.so\* \) ); do
             patchelf --set-rpath ${oldAttrs.libPath}:$out/share/gitkraken $file || true
           done
           popd
