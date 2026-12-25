@@ -459,6 +459,12 @@
                                'GSScheduledBlock _block;'
             '';
           });
+          # nixpkgs overrides pname from `uefi_firmware` to
+          # `uefi-firmware-parser`, which breaks pythonMetadataCheckPhase
+          # because the wheel metadata stays `uefi_firmware`.
+          uefi-firmware-parser = prev.uefi-firmware-parser.overrideAttrs {
+            dontCheckPythonMetadata = true;
+          };
           hyprland = prev.hyprland.overrideAttrs (oldAttrs: {
             buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.glaze ];
             patches = (oldAttrs.patches or [ ]) ++ [ ./hyprland-startup-wallpaper.patch ];
