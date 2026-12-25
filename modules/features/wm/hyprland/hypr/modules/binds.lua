@@ -231,12 +231,14 @@ hl.bind(
 hl.bind(
 	mainMod .. " + SHIFT + G",
 	hl.dsp.exec_cmd(
-		"pgrep -x gitkraken && hyprctl dispatch 'hl.dsp.workspace.toggle_special(\"gitkraken\")' || gitkraken"
+		"hyprctl clients | grep -qxE '[[:space:]]*class: gitkraken' && hyprctl dispatch 'hl.dsp.workspace.toggle_special(\"gitkraken\")' || uwsm app -- gitkraken"
 	)
 )
 hl.bind(
 	mainMod .. " + ALT + H",
-	hl.dsp.exec_cmd("pgrep -x helium && hyprctl dispatch 'hl.dsp.workspace.toggle_special(\"helium\")' || helium")
+	hl.dsp.exec_cmd(
+		"hyprctl clients | grep -qxE '[[:space:]]*class: helium' && hyprctl dispatch 'hl.dsp.workspace.toggle_special(\"helium\")' || uwsm app -- helium"
+	)
 )
 hl.bind(
 	mainMod .. " + ALT + O",
