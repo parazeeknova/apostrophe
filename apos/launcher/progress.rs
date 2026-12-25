@@ -614,6 +614,22 @@ impl Drop for Inhibitor {
     }
 }
 
+pub fn free_mib(path: &str) -> Result<u64> {
+    let output = Command::new("df")
+        .args(["-Pk", "--", path])
+        .env("LC_ALL", "C")
+        .output()
+        .map_err(|err| format!("Could not check free space on {path} ({err})"))?;
+    let free_kib = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .last()
+        .and_then(|line| line.split_whitespace().nth(3))
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|_| output.status.success())
+        .ok_or_else(|| format!("Could not determine free space on {path}"))?;
+    Ok(free_kib / 1024)
+}
+
 pub fn check_space(esp: bool) -> Result {
     if esp
         && !Command::new("findmnt")
@@ -628,25 +644,13 @@ pub fn check_space(esp: bool) -> Result {
         .into_iter()
         .take(if esp { 2 } else { 1 })
     {
-        let output = Command::new("df")
-            .args(["-Pk", "--", path])
-            .env("LC_ALL", "C")
-            .output()
-            .map_err(|err| format!("Could not check free space on {path} ({err})"))?;
-        let free_kib = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .last()
-            .and_then(|line| line.split_whitespace().nth(3))
-            .and_then(|value| value.parse::<u64>().ok())
-            .filter(|_| output.status.success())
-            .ok_or_else(|| format!("Could not determine free space on {path}"))?;
-        if free_kib / 1024 < minimum {
+        let free = free_mib(path)?;
+        if free < minimum {
             return Err(format!(
-                "{path} has {} MiB available. Apostrophe requires at least {minimum} MiB",
-                free_kib / 1024
+                "{path} has {free} MiB available. Apostrophe requires at least {minimum} MiB"
             ));
         }
-        step(&format!("{path}: {} MiB available", free_kib / 1024));
+        step(&format!("{path}: {free} MiB available"));
     }
     Ok(())
 }

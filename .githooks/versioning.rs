@@ -198,7 +198,7 @@ fn apos_changed(changed: &BTreeSet<PathBuf>) -> bool {
         path.starts_with("apos/src")
             || path.starts_with("apos/notifications")
             || path.starts_with("apos/presets")
-            || path.starts_with("apos/launcher")
+            || path == Path::new("apos/launcher/log.rs")
             || path == Path::new("apos/Cargo.toml")
             || path == Path::new("apos/Cargo.lock")
     })

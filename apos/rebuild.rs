@@ -1534,7 +1534,8 @@ fn clean_up(system: &Path) -> Result {
     }
     let expired = old_generations(profile, &protected)
         .map_err(|err| format!("Could not list old system generations ({err})"))?;
-    if expired.is_empty() {
+    let pruned = !expired.is_empty();
+    if !pruned {
         step("No old system generations to prune");
     } else {
         step(&format!("Pruning {} old system generations", expired.len()));
@@ -1551,7 +1552,10 @@ fn clean_up(system: &Path) -> Result {
                 .args(expired),
             "Generation cleanup",
         )?;
-        // Regenerate the signed Limine menu before collecting pruned closures.
+    }
+    let boot_low = progress::free_mib("/boot").is_ok_and(|free| free < 256);
+    if pruned || boot_low {
+        // Regenerate the signed Limine menu and prune stale /boot entries before collecting closures.
         activate(Action::Boot, system)?;
     }
     step("Collecting unreferenced Nix store paths");
@@ -1564,7 +1568,11 @@ fn clean_up(system: &Path) -> Result {
             "nix-gc.service",
         ]),
         "Nix garbage collection",
-    )
+    )?;
+    if let Ok(free) = progress::free_mib("/boot") {
+        step(&format!("/boot: {free} MiB available"));
+    }
+    Ok(())
 }
 
 fn update_npm(system: &Path) -> Result {
@@ -1714,7 +1722,12 @@ fn execute_in_checkout(options: Options, git_dir: &Path) -> Result {
         action => {
             let system = build(&options, git_dir)?;
             progress::target(&system);
-            deploy_system(deployment_action(action, &system), &system)?;
+            let deploy_action = deployment_action(action, &system);
+            deploy_system(deploy_action, &system)?;
+            if action == Action::Switch && deploy_action == Action::Switch {
+                progress::phase(96, "Cleaning up old generations and /boot");
+                clean_up(&system)?;
+            }
         }
     }
     step(&format!("Done in {:.1}s", start.elapsed().as_secs_f64()));
