@@ -482,6 +482,23 @@
               );
             };
           };
+          # turbo-unwrapped 2.11.14 uses #![feature(box_patterns)], which was
+          # removed in Rust 1.100.0 (superseded by deref_patterns).
+          turbo-unwrapped = prev.turbo-unwrapped.overrideAttrs (oldAttrs: {
+            postPatch = (oldAttrs.postPatch or "") + ''
+              substituteInPlace crates/turborepo-cache/src/lib.rs \
+                --replace-fail '#![feature(box_patterns)]' ""
+              substituteInPlace crates/turborepo-cache/src/multiplexer.rs \
+                --replace-fail $'Err(CacheError::ApiClientError(\n                    box turborepo_api_client::Error::CacheDisabled { .. },\n                    ..,\n                )) =>' \
+                               'Err(CacheError::ApiClientError(err, ..)) if matches!(err.as_ref(), turborepo_api_client::Error::CacheDisabled { .. }) =>' \
+                --replace-fail $'Some(Err(CacheError::ApiClientError(\n                box turborepo_api_client::Error::CacheDisabled { .. },\n                ..,\n            ))) =>' \
+                               'Some(Err(CacheError::ApiClientError(err, ..))) if matches!(err.as_ref(), turborepo_api_client::Error::CacheDisabled { .. }) =>'
+              substituteInPlace crates/turborepo-lsp/src/lib.rs \
+                --replace-fail '#![feature(box_patterns)]' "" \
+                --replace-fail 'Err(DaemonConnectorError::Handshake(box DaemonError::VersionMismatch(message))) => {' \
+                               'Err(DaemonConnectorError::Handshake(err)) if matches!(err.as_ref(), DaemonError::VersionMismatch(_)) => { let DaemonError::VersionMismatch(message) = err.as_ref() else { unreachable!() };'
+            '';
+          });
           hyprland = prev.hyprland.overrideAttrs (oldAttrs: {
             buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.glaze ];
             patches = (oldAttrs.patches or [ ]) ++ [ ./hyprland-startup-wallpaper.patch ];
