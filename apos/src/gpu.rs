@@ -195,7 +195,18 @@ mod tests {
             drop(first);
             let _second = second.join().unwrap()?;
             assert!(noticed?);
-            assert!(!coordinator.another_tutor_needs_device()?);
+            // Concurrent test forks can briefly hold the O_CLOEXEC lock fd
+            // until exec() closes it.
+            let cleared_deadline = Instant::now() + Duration::from_secs(2);
+            let cleared = loop {
+                match coordinator.another_tutor_needs_device() {
+                    Ok(true) if Instant::now() < cleared_deadline => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    result => break !result?,
+                }
+            };
+            assert!(cleared);
             Ok(())
         })
     }
