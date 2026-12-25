@@ -9,6 +9,7 @@ Button {
     property string trailingMark: ""
     property bool selected: false
     property bool row: false
+    property color tone: Colors.accent
 
     font.family: "FiraCode Nerd Font"
     hoverEnabled: true
@@ -35,6 +36,7 @@ Button {
         Caption {
             Layout.fillWidth: true
             text: button.text
+            color: button.tone
             horizontalAlignment: button.row ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight
         }

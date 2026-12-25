@@ -407,7 +407,7 @@ hl.bind(
 hl.bind(
 	mainMod .. " + ALT + slash",
 	hl.dsp.exec_cmd(
-		"pgrep -f '[q]uickshell --config podman_popup' >/dev/null && quickshell -c podman_popup ipc call podman_popup close || env QS_LAYOUT_MODE=$(cat ~/.cache/hypr_layout_mode 2>/dev/null) quickshell --config podman_popup"
+		"pgrep -f '[q]uickshell --config podman_popup' >/dev/null && quickshell -c podman_popup ipc call podman_popup close || env QS_KEYBOARD=1 env QS_LAYOUT_MODE=$(cat ~/.cache/hypr_layout_mode 2>/dev/null) quickshell --config podman_popup"
 	)
 )
 hl.bind(mainMod .. " + G", hl.dsp.exec_cmd("apos menu popup media_popup"), { description = "Media & OCR" })

@@ -14,6 +14,7 @@ Scope {
     required property Component panelContent
     property bool holdWhileClosing: false
     property bool centerVertical: false
+    property int cardWidth: 240
     readonly property bool keyboardLaunch: Quickshell.env("QS_KEYBOARD") === "1"
     readonly property string monitorName: Hyprland.focusedMonitor?.name ?? ""
     signal closeRequested
@@ -43,7 +44,7 @@ Scope {
             required property var modelData
             readonly property bool floating: Colors.floatingMode
             readonly property int stub: 8
-            readonly property int cardWidth: Math.min(240, modelData.width - 40)
+            readonly property int panelWidth: Math.min(popup.cardWidth, modelData.width - 40)
             readonly property int cardHeight: Math.min(page.implicitHeight + 18, modelData.height - (win.floating ? 36 : 46))
             property real slide: 1
             property bool closing: false
@@ -52,7 +53,7 @@ Scope {
             screen: modelData
             color: "transparent"
             exclusionMode: PanelWindow.ExclusionMode.Ignore
-            implicitWidth: cardWidth + 1
+            implicitWidth: panelWidth + 1
             implicitHeight: floating ? cardHeight + 1 : cardHeight + 2 * stub
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.namespace: floating ? "quickshell-attached-top" : "quickshell-attached"
@@ -153,9 +154,9 @@ Scope {
 
             Item {
                 id: viewport
-                x: win.floating ? parent.width - win.cardWidth - win.stub : 1
+                x: win.floating ? parent.width - win.panelWidth - win.stub : 1
                 y: win.floating ? 1 : (popup.centerVertical ? Math.round((parent.height - win.cardHeight) / 2) : parent.height - win.cardHeight - win.stub)
-                width: win.cardWidth
+                width: win.panelWidth
                 height: win.cardHeight
                 clip: true
 
