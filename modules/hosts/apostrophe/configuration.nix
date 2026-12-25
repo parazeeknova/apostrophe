@@ -465,6 +465,19 @@
           uefi-firmware-parser = prev.uefi-firmware-parser.overrideAttrs {
             dontCheckPythonMetadata = true;
           };
+          # nixpkgs switched nixComponents_git to libgit2_2 (2.0.0), which
+          # breaks devenv 2.4.0's pinned cachix/nix 2.35 fork. Pin devenv's
+          # nixComponents_git scope back to libgit2 1.9.x without affecting
+          # nixVersions.nixComponents_git elsewhere.
+          devenv = prev.devenv.override {
+            nixVersions = prev.nixVersions // {
+              nixComponents_git = prev.nixVersions.nixComponents_git.overrideScope (
+                _: _: {
+                  libgit2 = prev.libgit2;
+                }
+              );
+            };
+          };
           hyprland = prev.hyprland.overrideAttrs (oldAttrs: {
             buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.glaze ];
             patches = (oldAttrs.patches or [ ]) ++ [ ./hyprland-startup-wallpaper.patch ];
