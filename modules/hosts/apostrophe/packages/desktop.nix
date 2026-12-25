@@ -64,6 +64,83 @@
         '';
         meta.mainProgram = "blender";
       });
+      cap = pkgs.stdenv.mkDerivation (finalAttrs: {
+        pname = "cap";
+        version = "0.7.1";
+        src = pkgs.fetchurl {
+          url = "https://cdn.crabnebula.app/asset/01M9R0KDZV3BN2S780S41ANCBE";
+          hash = "sha256-2KczDsuRakZt/acVVqL3SdGmTLtbL42qpOSTaZlb+HI=";
+        };
+
+        nativeBuildInputs = with pkgs; [
+          autoPatchelfHook
+          dpkg
+          makeWrapper
+        ];
+
+        buildInputs = with pkgs; [
+          alsa-lib
+          libglvnd
+          libva
+          libx11
+          libxcb
+          libxkbcommon
+          openssl
+          pipewire
+          pulseaudio
+          stdenv.cc.cc.lib
+          vulkan-loader
+          wayland
+        ];
+
+        autoPatchelfIgnoreMissingDeps = [ "libcuda.so.1" ];
+
+        dontConfigure = true;
+        dontBuild = true;
+        dontStrip = true;
+
+        unpackPhase = ''
+          runHook preUnpack
+          dpkg-deb -x "$src" .
+          runHook postUnpack
+        '';
+
+        installPhase = ''
+          runHook preInstall
+          mkdir -p "$out/bin" "$out/lib" "$out/share"
+          cp -a usr/bin/Cap usr/bin/cap-cli usr/bin/cap-muxer "$out/bin/"
+          cp -a usr/lib/Cap usr/lib/cap "$out/lib/"
+          cp -a usr/share/. "$out/share/"
+
+          substituteInPlace "$out/share/applications/"*.desktop \
+            --replace-fail 'Exec=/usr/bin/Cap' "Exec=$out/bin/Cap"
+
+          for bin in Cap cap-cli; do
+            wrapProgram "$out/bin/$bin" \
+              --prefix LD_LIBRARY_PATH : "$out/lib/cap:/run/opengl-driver/lib:${lib.makeLibraryPath finalAttrs.buildInputs}" \
+              --prefix PATH : "${
+                lib.makeBinPath (
+                  with pkgs;
+                  [
+                    pulseaudio
+                    tesseract
+                  ]
+                )
+              }"
+          done
+          ln -s Cap "$out/bin/cap"
+          runHook postInstall
+        '';
+
+        meta = {
+          description = "Open-source Loom alternative for screen recording and editing";
+          homepage = "https://cap.so";
+          license = lib.licenses.mit;
+          sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
+          platforms = [ "x86_64-linux" ];
+          mainProgram = "Cap";
+        };
+      });
       zlibrary = pkgs.stdenv.mkDerivation (finalAttrs: {
         pname = "z-library";
         version = "3.3.3";
@@ -256,11 +333,15 @@
         telegram-desktop
         phototonic
         qbittorrent-enhanced
+        obsidian
+        slack
+        proton-vpn-cli
 
         # -- Multi Media --
         freetube
         vlc
         obs-studio
+        cap
         kdePackages.kdenlive
         blenderBin
         losslesscut

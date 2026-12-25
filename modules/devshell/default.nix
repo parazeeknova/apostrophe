@@ -400,6 +400,7 @@
             "toggle_widgets"
             "update_blender"
             "update_bun"
+            "update_cap"
             "update_cua"
             "update_flea"
             "update_gitkraken"

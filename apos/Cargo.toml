@@ -1,6 +1,6 @@
 [package]
 name = "apos"
-version = "1.8.3"
+version = "1.8.6"
 edition = "2024"
 
 [workspace]
@@ -287,6 +287,10 @@ path = "src/bin/updates/update_blender.rs"
 [[bin]]
 name = "update_bun"
 path = "src/bin/updates/update_bun.rs"
+
+[[bin]]
+name = "update_cap"
+path = "src/bin/updates/update_cap.rs"
 
 [[bin]]
 name = "update_cua"
