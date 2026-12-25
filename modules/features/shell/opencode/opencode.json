@@ -10,6 +10,32 @@
       "settings": {
         "apiKey": "{file:~/.config/sops-nix/secrets/meta-api-key}"
       }
+    },
+    "ovhcloud": {
+      "settings": {
+        "baseURL": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+      },
+      "models": {
+        "deepseek-v4.1-flash-1017": {
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"],
+            "reasoning": {
+              "supported": true,
+              "effort": ["none", "low", "high", "max"]
+            }
+          },
+          "compatibility": {
+            "reasoningField": "reasoning",
+            "requireFinishReason": false
+          }
+        }
+      }
     }
   },
   "permissions": [
