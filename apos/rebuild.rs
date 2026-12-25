@@ -957,15 +957,12 @@ fn build(options: &Options, git_dir: &Path) -> Result<PathBuf> {
     for attempt in 1..=max_attempts {
         let mut args = base_args.clone();
         if !options.offline {
-            // Avoid dropped HTTP/2 framing streams on large NARs (e.g. cache.nixos-cuda.org).
-            args.extend_from_slice(&[
-                "--option",
-                "http2",
-                "false",
-                "--option",
-                "connect-timeout",
-                "30",
-            ]);
+            // Try HTTP/2 first for multiplexed downloads; fall back to HTTP/1.1
+            // on retry if a mirror (e.g. cache.nixos-cuda.org) drops a stream.
+            if attempt > 1 {
+                args.extend_from_slice(&["--option", "http2", "false"]);
+            }
+            args.extend_from_slice(&["--option", "connect-timeout", "30"]);
         }
         let mut command = Command::new(if monitored { "nom" } else { "nix" });
         command.args(&args).arg("--out-link").arg(&out_link);

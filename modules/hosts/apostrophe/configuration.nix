@@ -42,9 +42,12 @@
         "nix-command"
         "flakes"
       ];
-      # Avoid dropped HTTP/2 framing streams on large NARs (e.g. cache.nixos-cuda.org).
-      nix.settings.http2 = false;
+      # Keep HTTP/2 enabled for fast multiplexed downloads (apos falls back
+      # to HTTP/1.1 automatically on retry if a stream drops).
+      nix.settings.http2 = true;
       nix.settings.connect-timeout = 30;
+      nix.settings.http-connections = 50;
+      nix.settings.max-substitution-jobs = 32;
       nix.settings.substituters = [
         "https://cache.nixos-cuda.org"
         "https://cache.lantian.pub/lantian"
@@ -381,9 +384,10 @@
         printf '%s\n' ${lib.escapeShellArg config.hardware.nvidia.package.version} > "$out/nvidia-driver-version"
       '';
 
-      # Limit simultaneous build jobs and each job's advertised thread count.
-      nix.settings.max-jobs = 4;
-      nix.settings.cores = 4;
+      # Utilize all 20 threads per build (cores = 0) while capping concurrent
+      # jobs to keep peak C++/Rust linking within 30 GiB RAM.
+      nix.settings.max-jobs = 8;
+      nix.settings.cores = 0;
 
       # -- Input --
       services.libinput.enable = true;
