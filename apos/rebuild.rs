@@ -15,6 +15,7 @@ mod desktop;
 mod progress;
 
 const LOCKFILE: &str = ".tack/pins.lock.json";
+const TACK_RESOLVER: &str = ".tack/default.nix";
 const SYSTEM_ATTR: &str = "nixosConfigurations.apostrophe.config.system.build.toplevel";
 const SYSTEM_PROFILE: &str = "/nix/var/nix/profiles/system";
 const GENERATIONS_TO_KEEP: usize = 12;
@@ -663,17 +664,50 @@ fn clean_build_caches(git_dir: &Path, stale_only: bool) -> Result {
 
 const EPIC: &str = "epic-games-launcher";
 
-fn refresh_pins(pins: &[String], allow_api_fallback: bool) -> Result<bool> {
+fn resolver_out_of_date(stdout: &str, stderr: &str) -> bool {
+    stdout
+        .lines()
+        .chain(stderr.lines())
+        .any(|line| line.contains("out of date") && line.contains("tack init --resolver"))
+}
+
+fn is_tack_managed_resolver(path: &Path) -> bool {
+    fs::read_to_string(path)
+        .map(|text| {
+            text.lines()
+                .take(5)
+                .any(|line| line.contains("tack-managed resolver."))
+        })
+        .unwrap_or(false)
+}
+
+fn refresh_pins(
+    pins: &[String],
+    allow_api_fallback: bool,
+    allow_resolver_update: bool,
+) -> Result<bool> {
     // Epic publishes new packages at a stable URL. Never pass --accept to
     // an unscoped update, even when the caller selects multiple pins.
     let others: Vec<_> = pins.iter().filter(|p| *p != EPIC).cloned().collect();
     if (pins.is_empty() || !others.is_empty())
-        && !tack("update", &others, &["--exclude", EPIC], allow_api_fallback)?
+        && !tack(
+            "update",
+            &others,
+            &["--exclude", EPIC],
+            allow_api_fallback,
+            allow_resolver_update,
+        )?
     {
         return Ok(false);
     }
     if pins.is_empty() || others.len() != pins.len() {
-        return tack("update", &[EPIC.into()], &["--accept"], false);
+        return tack(
+            "update",
+            &[EPIC.into()],
+            &["--accept"],
+            false,
+            allow_resolver_update,
+        );
     }
     Ok(true)
 }
@@ -699,7 +733,13 @@ fn transient_tack_error(stdout: &str, stderr: &str) -> bool {
     retry
 }
 
-fn tack(action: &str, pins: &[String], flags: &[&str], allow_api_fallback: bool) -> Result<bool> {
+fn tack(
+    action: &str,
+    pins: &[String],
+    flags: &[&str],
+    allow_api_fallback: bool,
+    allow_resolver_update: bool,
+) -> Result<bool> {
     let directory = env::current_dir()
         .map_err(|err| err.to_string())?
         .join(".tack");
@@ -708,7 +748,7 @@ fn tack(action: &str, pins: &[String], flags: &[&str], allow_api_fallback: bool)
         .arg(action)
         .args(flags)
         .args(pins)
-        .env("TACK_DIR", directory);
+        .env("TACK_DIR", &directory);
     if env::var_os("GITHUB_TOKEN").is_none() && env::var_os("GH_TOKEN").is_none() {
         let token = env::var("GITHUB_PERSONAL_ACCESS_TOKEN")
             .ok()
@@ -781,6 +821,16 @@ fn tack(action: &str, pins: &[String], flags: &[&str], allow_api_fallback: bool)
     }
     for line in stderr.lines() {
         progress::display_captured(line, true);
+    }
+    if allow_resolver_update
+        && resolver_out_of_date(&stdout, &stderr)
+        && is_tack_managed_resolver(Path::new(TACK_RESOLVER))
+    {
+        step("Updating Tack resolver (.tack/default.nix)");
+        let mut init = Command::new("tack");
+        init.args(["init", "--resolver"])
+            .env("TACK_DIR", &directory);
+        run(&mut init, "Tack resolver update")?;
     }
     Ok(true)
 }
@@ -864,7 +914,23 @@ impl Drop for Snapshot {
     }
 }
 
+fn transient_nix_error(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    [
+        "unable to download",
+        "stream error in the http/2 framing layer",
+        "curl error:",
+        "some substitutes for the outputs of derivation",
+        "could not resolve host",
+        "connection reset by peer",
+        "operation timed out",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
 fn build(options: &Options, git_dir: &Path) -> Result<PathBuf> {
+    const BUILD_ATTEMPTS: usize = 3;
     progress::phase(55, "Building the system and Hyprland plugins");
     step("Building Apostrophe and its pinned Hyprland plugins");
     let snapshot = Snapshot::new()?;
@@ -873,34 +939,58 @@ fn build(options: &Options, git_dir: &Path) -> Result<PathBuf> {
         && io::stderr().is_terminal()
         && env::var_os("NO_COLOR").is_none()
         && env::var("TERM").as_deref() != Ok("dumb");
-    let mut args = vec!["build", "--no-write-lock-file", "--no-update-lock-file"];
+    let mut base_args = vec!["build", "--no-write-lock-file", "--no-update-lock-file"];
     if progress::active() {
-        args.push("--print-build-logs");
+        base_args.push("--print-build-logs");
     }
     if options.impure {
-        args.push("--impure");
+        base_args.push("--impure");
     }
     if options.offline {
-        args.push("--offline");
+        base_args.push("--offline");
     }
     let flake_ref = snapshot.flake_ref();
-    args.push(&flake_ref);
+    base_args.push(&flake_ref);
 
-    let mut command = Command::new(if monitored { "nom" } else { "nix" });
-    command.args(&args).arg("--out-link").arg(&out_link);
-    match progress::status_of(&mut command) {
-        Ok(status) if status.success() => {}
-        Err(err) if monitored && err.kind() == io::ErrorKind::NotFound => {
-            run(
-                Command::new("nix")
-                    .args(&args)
-                    .arg("--out-link")
-                    .arg(&out_link),
-                "Nix build",
-            )?;
+    let max_attempts = if options.offline { 1 } else { BUILD_ATTEMPTS };
+    for attempt in 1..=max_attempts {
+        let mut args = base_args.clone();
+        if !options.offline {
+            // Avoid dropped HTTP/2 framing streams on large NARs (e.g. cache.nixos-cuda.org).
+            args.extend_from_slice(&[
+                "--option",
+                "http2",
+                "false",
+                "--option",
+                "connect-timeout",
+                "30",
+            ]);
         }
-        Ok(status) => return Err(format!("Nix build failed ({status})")),
-        Err(err) => return Err(format!("Nix build could not run ({err})")),
+        let mut command = Command::new(if monitored { "nom" } else { "nix" });
+        command.args(&args).arg("--out-link").arg(&out_link);
+        let result = match progress::status_matching(&mut command, transient_nix_error) {
+            Err(err) if monitored && err.kind() == io::ErrorKind::NotFound => {
+                let mut fallback = Command::new("nix");
+                fallback.args(&args).arg("--out-link").arg(&out_link);
+                progress::status_matching(&mut fallback, transient_nix_error)
+            }
+            other => other,
+        };
+        match result {
+            Ok((status, _)) if status.success() => break,
+            Ok((status, matched_transient))
+                if attempt < max_attempts && (matched_transient || !progress::active()) =>
+            {
+                let delay = 5 * attempt as u64;
+                step(&format!(
+                    "Temporary Nix download failure ({status}). Retrying ({}/{max_attempts}) in {delay}s",
+                    attempt + 1
+                ));
+                std::thread::sleep(Duration::from_secs(delay));
+            }
+            Ok((status, _)) => return Err(format!("Nix build failed ({status})")),
+            Err(err) => return Err(format!("Nix build could not run ({err})")),
+        }
     }
 
     let system = fs::canonicalize(&out_link)
@@ -1072,6 +1162,17 @@ fn update(options: &Options, git_dir: &Path) -> Result<PathBuf> {
     let pins = UpdateFile::open(LOCKFILE, false)?
         .ok_or("The Tack lockfile has local changes. Use apos build to validate them")?;
     let mut files = vec![pins];
+    let allow_resolver_update = if let Some(resolver) = UpdateFile::open(TACK_RESOLVER, false)? {
+        if is_tack_managed_resolver(Path::new(TACK_RESOLVER)) {
+            files.push(resolver);
+            true
+        } else {
+            false
+        }
+    } else {
+        step("Kept local edits in .tack/default.nix, skipping its automatic resolver update");
+        false
+    };
     let mut app_updaters = Vec::new();
     let mut cargo_workspaces = Vec::new();
     if matches!(options.action, Action::Maintain | Action::Update) && options.pins.is_empty() {
@@ -1105,7 +1206,13 @@ fn update(options: &Options, git_dir: &Path) -> Result<PathBuf> {
         progress::phase(35, "Refreshing releases and Tack pins");
         // Finish any fallback nix develop before Tack starts rewriting the lock.
         let directory = prepare_updaters(&app_updaters, options.deploy != Action::Build)?;
-        let pins = scope.spawn(|| refresh_pins(&options.pins, options.action == Action::Maintain));
+        let pins = scope.spawn(|| {
+            refresh_pins(
+                &options.pins,
+                options.action == Action::Maintain,
+                allow_resolver_update,
+            )
+        });
         let apps = update_apps(&app_updaters, directory);
         progress::phase(52, "Finishing release and pin checks");
         let ready = pins.join().map_err(|_| "Tack worker failed")??;
@@ -1595,7 +1702,7 @@ fn execute_in_checkout(options: Options, git_dir: &Path) -> Result {
     }
     match options.action {
         Action::Check => {
-            tack("look", &options.pins, &[], false)?;
+            tack("look", &options.pins, &[], false, false)?;
         }
         Action::Maintain | Action::Update => maintain(&options, git_dir)?,
         Action::Apps => {
@@ -1730,6 +1837,31 @@ mod tests {
             rate_limit
         ));
         assert!(!transient_tack_error("", "tack: invalid lock"));
+    }
+
+    #[test]
+    fn retry_only_transient_nix_download_failures() {
+        assert!(transient_nix_error(
+            "error: unable to download 'https://cache.nixos-cuda.org/nar/abc.nar': HTTP error 200 (curl error: Stream error in the HTTP/2 framing layer)"
+        ));
+        assert!(transient_nix_error(
+            "error: some substitutes for the outputs of derivation '/nix/store/foo.drv' failed"
+        ));
+        assert!(!transient_nix_error(
+            "error: cannot compile `tokenizers` (lib) due to 1 previous error"
+        ));
+        assert!(!transient_nix_error(
+            "fatal error: hyprland/src/output/Damage.hpp: No such file or directory"
+        ));
+    }
+
+    #[test]
+    fn detects_out_of_date_tack_resolver() {
+        assert!(resolver_out_of_date(
+            "",
+            "tack: resolver at /repo/.tack/default.nix is out of date. run `tack init --resolver` to update"
+        ));
+        assert!(!resolver_out_of_date("nixpkgs: unchanged", ""));
     }
 
     #[test]

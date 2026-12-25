@@ -61,7 +61,13 @@
             pending+=("$package@latest")
             continue
           fi
-          latest=$("$jq" -r --arg name "$package" '.[$name].latest // empty' <<< "$outdated")
+          latest=$(
+            "$jq" -r \
+              --arg name "$package" \
+              --arg location "$NPM_CONFIG_PREFIX/lib/node_modules/$package" \
+              '(.[$name] | if type == "array" then map(select(.location == $location)) | first else . end | .latest) // empty' \
+              <<< "$outdated"
+          )
           current=$("$jq" -r '.version // empty' "$manifest")
           if [[ -n "$latest" && "$latest" != "$current" ]]; then
             pending+=("$package@$latest")

@@ -25,7 +25,7 @@ notification-plugin:
 
 install:
 	mkdir -p target
-	nix build --no-write-lock-file --no-update-lock-file $(if $(filter 1,$(APOS_SYNC_OFFLINE)),--offline) ..#apos-runtime --out-link target/runtime
+	nix build --no-write-lock-file --no-update-lock-file $(if $(filter 1,$(APOS_SYNC_OFFLINE)),--offline,--option http2 false --option connect-timeout 30) ..#apos-runtime --out-link target/runtime
 	@echo "==> Stopping running daemons before install..."
 	@if systemctl --user cat apos-battery-automation.service >/dev/null 2>&1; then \
 		systemctl --user stop apos-battery-automation.service; \

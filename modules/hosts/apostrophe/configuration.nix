@@ -42,6 +42,9 @@
         "nix-command"
         "flakes"
       ];
+      # Avoid dropped HTTP/2 framing streams on large NARs (e.g. cache.nixos-cuda.org).
+      nix.settings.http2 = false;
+      nix.settings.connect-timeout = 30;
       nix.settings.substituters = [
         "https://cache.nixos-cuda.org"
         "https://cache.lantian.pub/lantian"

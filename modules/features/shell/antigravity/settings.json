@@ -1,6 +1,4 @@
 {
-  "colorScheme": "terminal",
-  "toolPermission": "always-proceed",
   "permissions": {
     "allow": [
       "read_file(/nix/store)",
@@ -8,5 +6,7 @@
       "read_file(/run/current-system)",
       "read_file(/home/parazeeknova/.local/state/nix/profiles)"
     ]
-  }
+  },
+  "toolPermission": "always-proceed",
+  "trustedWorkspaces": ["/home/parazeeknova/apostrophe"]
 }

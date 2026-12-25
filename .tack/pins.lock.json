@@ -86,9 +86,9 @@
     "type": "github",
     "owner": "NousResearch",
     "repo": "hermes-agent",
-    "rev": "5436459f7695e7f2541a11167c3b6dda72d80c4c",
-    "narHash": "sha256-K69VitmaHIhVyLbOKTgDw+V5H5jwcT/U708LPLSNhyA=",
-    "lastModified": 1798174889,
+    "rev": "643094c0d33a5ddddbee55c0d4fb7b70d24d8c2e",
+    "narHash": "sha256-rYkEUah5Xnk87Jnx32tn06Qimk6ZXmCATJnGLGaxifs=",
+    "lastModified": 1798186643,
     "public": true
   },
   "home-manager": {
@@ -222,9 +222,9 @@
     "type": "github",
     "owner": "nixos",
     "repo": "nixpkgs",
-    "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
-    "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
-    "lastModified": 1797460341,
+    "rev": "cdaea047fcab9e534ffff5011e32872ec500665d",
+    "narHash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU=",
+    "lastModified": 1798133650,
     "public": true
   },
   "omarchy-hyprland-titlebars": {

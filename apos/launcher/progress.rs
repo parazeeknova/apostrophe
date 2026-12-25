@@ -314,10 +314,22 @@ fn read_stream(
     mut stream: impl Read,
     mut terminal: Option<&mut dyn Write>,
     capture: bool,
+    matcher: Option<(
+        &std::sync::atomic::AtomicBool,
+        &(dyn Fn(&str) -> bool + Sync),
+    )>,
 ) -> io::Result<Vec<u8>> {
     let mut buffer = [0; 8192];
     let mut output = Vec::new();
     let mut pending = Vec::new();
+    let check_lines = |bytes: &[u8]| {
+        if let Some((flag, predicate)) = matcher
+            && !flag.load(std::sync::atomic::Ordering::Relaxed)
+            && String::from_utf8_lossy(bytes).lines().any(predicate)
+        {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    };
     loop {
         let count = stream.read(&mut buffer)?;
         if count == 0 {
@@ -325,6 +337,7 @@ fn read_stream(
                 if !pending.ends_with(b"\n") {
                     pending.push(b'\n');
                 }
+                check_lines(&pending);
                 record(&pending, !capture);
             }
             return Ok(output);
@@ -332,9 +345,11 @@ fn read_stream(
         let bytes = &buffer[..count];
         pending.extend_from_slice(bytes);
         if let Some(pos) = pending.iter().rposition(|&b| b == b'\n') {
+            check_lines(&pending[..=pos]);
             record(&pending[..=pos], !capture);
             pending.drain(..=pos);
         } else if pending.len() >= 65536 {
+            check_lines(&pending);
             record(&pending, !capture);
             pending.clear();
         }
@@ -347,7 +362,14 @@ fn read_stream(
     }
 }
 
-fn subprocess(command: &mut Command, capture: bool) -> io::Result<Output> {
+fn subprocess(
+    command: &mut Command,
+    capture: bool,
+    matcher: Option<(
+        &std::sync::atomic::AtomicBool,
+        &(dyn Fn(&str) -> bool + Sync),
+    )>,
+) -> io::Result<Output> {
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -362,6 +384,7 @@ fn subprocess(command: &mut Command, capture: bool) -> io::Result<Output> {
                 stdout,
                 show_raw.then_some(&mut terminal as &mut dyn Write),
                 capture,
+                matcher,
             )
         });
         let err = scope.spawn(|| {
@@ -370,6 +393,7 @@ fn subprocess(command: &mut Command, capture: bool) -> io::Result<Output> {
                 stderr,
                 show_raw.then_some(&mut terminal as &mut dyn Write),
                 capture,
+                matcher,
             )
         });
         let status = child.wait();
@@ -389,16 +413,32 @@ fn subprocess(command: &mut Command, capture: bool) -> io::Result<Output> {
 
 pub fn status_of(command: &mut Command) -> io::Result<ExitStatus> {
     if active() {
-        subprocess(command, false).map(|output| output.status)
+        subprocess(command, false, None).map(|output| output.status)
     } else {
         command.status()
+    }
+}
+
+pub fn status_matching(
+    command: &mut Command,
+    predicate: impl Fn(&str) -> bool + Sync,
+) -> io::Result<(ExitStatus, bool)> {
+    if active() {
+        let matched = std::sync::atomic::AtomicBool::new(false);
+        let output = subprocess(command, false, Some((&matched, &predicate)))?;
+        Ok((
+            output.status,
+            matched.load(std::sync::atomic::Ordering::Relaxed),
+        ))
+    } else {
+        Ok((command.status()?, false))
     }
 }
 
 pub fn capture(command: &mut Command) -> io::Result<Output> {
     if active() {
         command.stdin(Stdio::null());
-        subprocess(command, true)
+        subprocess(command, true, None)
     } else {
         command.output()
     }
