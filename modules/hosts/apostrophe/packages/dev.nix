@@ -157,19 +157,19 @@
       };
       bun = pkgs.bun.overrideAttrs (oldAttrs: rec {
         pname = "bun";
-        version = "1.4.5";
+        version = "1.5.0";
         src = pkgs.fetchurl {
           url = "https://github.com/oven-sh/bun/releases/download/bun-v${version}/bun-linux-x64.zip";
-          sha256 = "1sv66qnb056jih5002kfs3byzwklxi641wpraaaa95c9a8xrnmcl";
+          sha256 = "13ivad1jr0ms3np8kj3rn61w6l9qfnppf68zyh5xvhqj63a710m8";
         };
       });
       t3code = pkgs.appimageTools.wrapType2 rec {
         pname = "t3code";
-        version = "0.1.17-nightly.20261215.6253";
+        version = "0.1.18-nightly.20261225.6761";
 
         src = pkgs.fetchurl {
           url = "https://github.com/pingdotgg/t3code/releases/download/v${version}/T3-Code-Nightly-x86_64.AppImage";
-          hash = "sha512-mEDlnja8AW0kTUK09wGtn39yZKJYIUH8uGPmsWOkXTi3Ni496elghhZD+94JAz9vl/Ke+9nJ4ZsypMZ5DDREVQ==";
+          hash = "sha512-iYMjTDRJMUF3tlxPOYOPycV3aNNgIcUjC041mhdzW+57xzXo4T9+ZTGlkBUBYc+Exsjh6cOW+OZVKdzTXmQ7og==";
         };
 
         extraPkgs =

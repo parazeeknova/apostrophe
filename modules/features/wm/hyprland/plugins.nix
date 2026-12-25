@@ -169,6 +169,7 @@
         pname = "hypr-dynamic-cursors";
         version = "0.1";
         src = inputs.hypr-dynamic-cursors;
+        patches = [ ./patches/hypr-dynamic-cursors-0.57-compat.patch ];
 
         dontUseCmakeConfigure = true;
 

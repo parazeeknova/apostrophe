@@ -1,0 +1,275 @@
+--- a/src/config/ConfigManager.cpp
++++ b/src/config/ConfigManager.cpp
+@@ -6,8 +6,6 @@
+ 
+ #include <hyprland/src/config/lua/bindings/LuaBindingsInternal.hpp>
+ #include <hyprland/src/render/Renderer.hpp>
+-#include <hyprland/src/pointer/cursor/CursorVisibilityController.hpp>
+-#include <hyprland/src/state/MonitorState.hpp>
+ #include <hyprland/src/plugins/PluginAPI.hpp>
+ #include <hyprland/src/event/EventBus.hpp>
+ #include <hyprland/src/debug/log/Logger.hpp>
+@@ -89,7 +87,7 @@
+ 
+         // after reload, activate current shape
+         // this also reloads the props from the actual config
+-        m_shapeRules->activate(Pointer::Cursor::visibility()->lastCursorData().name);
++        m_shapeRules->activate(g_pHyprRenderer->m_lastCursorData.name);
+     });
+ 
+     // add magnify dispatcher
+@@ -98,7 +96,7 @@
+ 
+ bool CConfigHandler::isEnabled() {
+     // make sure the compositor is properly initialized
+-    return c_enabled->value() && State::monitorState()->mostHzMonitor() && g_pDynamicCursors;
++    return c_enabled->value() && g_pHyprRenderer->m_mostHzMonitor && g_pDynamicCursors;
+ }
+ 
+ void CConfigHandler::showError(const std::string& err) {
+--- a/src/cursor.cpp
++++ b/src/cursor.cpp
+@@ -16,7 +16,6 @@
+ #include <hyprland/src/protocols/core/Seat.hpp>
+ #include <hyprland/src/debug/log/Logger.hpp>
+ #include <hyprland/src/helpers/math/Math.hpp>
+-#include <hyprland/src/output/Damage.hpp>
+ #include <hyprutils/utils/ScopeGuard.hpp>
+ #include <cmath>
+ #include <cstdlib>
+@@ -30,24 +29,22 @@
+ #include "mode/Mode.hpp"
+ #include "render/CursorPassElement.hpp"
+ 
+-void tickRaw(SP<EventLoop::CEventLoopTimer> self, void* data) {
++void tickRaw(SP<CEventLoopTimer> self, void* data) {
+     if (g_pConfigHandler->isEnabled())
+         g_pDynamicCursors->onTick(Pointer::mgr().get());
+ 
+-    const auto MOSTHZMONITOR = State::monitorState()->mostHzMonitor();
+-    const int TIMEOUT =
+-        MOSTHZMONITOR && MOSTHZMONITOR->m_refreshRate > 0 ? 1000.0 / MOSTHZMONITOR->m_refreshRate : 16;
++    const int TIMEOUT = g_pHyprRenderer->m_mostHzMonitor && g_pHyprRenderer->m_mostHzMonitor->m_refreshRate > 0 ? 1000.0 / g_pHyprRenderer->m_mostHzMonitor->m_refreshRate : 16;
+     self->updateTimeout(std::chrono::milliseconds(TIMEOUT));
+ }
+ 
+ CDynamicCursors::CDynamicCursors() {
+-    this->tick = makeShared<EventLoop::CEventLoopTimer>(std::chrono::microseconds(500), tickRaw, nullptr);
+-    EventLoop::mgr()->addTimer(this->tick);
++    this->tick = SP<CEventLoopTimer>(new CEventLoopTimer(std::chrono::microseconds(500), tickRaw, nullptr));
++    g_pEventLoopManager->addTimer(this->tick);
+ }
+ 
+ CDynamicCursors::~CDynamicCursors() {
+     // stop and deallocate timer
+-    EventLoop::mgr()->removeTimer(this->tick);
++    g_pEventLoopManager->removeTimer(this->tick);
+     this->tick.reset();
+ 
+     // release software lock
+@@ -146,7 +143,7 @@
+     data.stretchAngle     = resultShown.stretch.angle;
+     data.stretchMagnitude = resultShown.stretch.magnitude;
+ 
+-    Render::renderer()->addPassElement(ctx, makeUnique<CCursorPassElement>(std::move(data)));
++    g_pHyprRenderer->addPassElement(ctx, makeUnique<CCursorPassElement>(std::move(data)));
+ 
+     if (pointers->m_currentCursorImage.surface)
+         pointers->m_currentCursorImage.surface->resource()->frame(now);
+@@ -173,7 +170,7 @@
+             continue;
+ 
+         if ((mw->softwareLocks > 0 || mw->hardwareFailed || *PNOHW) && b.overlaps({mw->monitor->m_position, mw->monitor->m_size})) {
+-            Monitor::Damage::box(b, mw->monitor->shouldSkipScheduleFrameOnMouseEvent());
++            g_pHyprRenderer->damageBox(b, mw->monitor->shouldSkipScheduleFrameOnMouseEvent());
+             break;
+         }
+     }
+@@ -185,7 +182,7 @@
+ */
+ SP<Aquamarine::IBuffer> CDynamicCursors::renderHardware(Pointer::CPointerManager* pointers, SP<Pointer::CPointerManager::SMonitorPointerState> state,
+                                                         SP<Render::ITexture> texture) {
+-    if (Render::renderer()->context().active())
++    if (g_pHyprRenderer->context().active())
+         return nullptr;
+ 
+     auto output = state->monitor->m_output;
+@@ -229,7 +226,7 @@
+         options.length   = 3;
+         options.scanout  = true;
+         options.cursor   = true;
+-        options.multigpu = state->monitor->m_output->getBackend()->preferredAllocator()->drmFD() != Core::compositor()->m_drm.fd;
++        options.multigpu = state->monitor->m_output->getBackend()->preferredAllocator()->drmFD() != g_pCompositor->m_drm.fd;
+         // We do not set the format. If it's unset (DRM_FORMAT_INVALID) then the swapchain will pick for us,
+         // but if it's set, we don't wanna change it.
+ 
+@@ -257,7 +254,7 @@
+ 
+     CRegion damage = {0, 0, INT16_MAX, INT16_MAX};
+ 
+-    auto RBO = Render::renderer()->getOrCreateRenderbuffer(buf, state->monitor->m_cursorSwapchain->currentOptions().format);
++    auto RBO = g_pHyprRenderer->getOrCreateRenderbuffer(buf, state->monitor->m_cursorSwapchain->currentOptions().format);
+ 
+     // we just fail if we cannot create a render buffer, this will force hl to render software cursors, which we support
+     if (!RBO)
+@@ -269,19 +266,19 @@
+     CRegion damageRegion = {0, 0, INT_MAX, INT_MAX};
+ 
+     FB->setImageDescription(state->monitor->m_imageDescription);
+-    if (!Render::renderer()->beginFullFakeRender(state->monitor.lock(), damageRegion, RBO->getFB()))
++    if (!g_pHyprRenderer->beginFullFakeRender(state->monitor.lock(), damageRegion, RBO->getFB()))
+         return nullptr;
+ 
+-    auto& ctx         = Render::renderer()->context();
++    auto& ctx         = g_pHyprRenderer->context();
+     ctx.m_data.fbSize = FB->m_size;
+-    Render::renderer()->setProjectionType(ctx, Render::RPT_FB);
++    g_pHyprRenderer->setProjectionType(ctx, Render::RPT_FB);
+     ctx.m_data.transformDamage = true;
+-    Render::renderer()->startRenderPass(ctx);
++    g_pHyprRenderer->startRenderPass(ctx);
+ 
+     if (CONFIG(hwDebug))
+-        Render::renderer()->draw(ctx, CClearPassElement::SClearData{CHyprColor{rand() / float(RAND_MAX), rand() / float(RAND_MAX), rand() / float(RAND_MAX), 1.F}});
++        g_pHyprRenderer->draw(ctx, CClearPassElement::SClearData{CHyprColor{rand() / float(RAND_MAX), rand() / float(RAND_MAX), rand() / float(RAND_MAX), 1.F}});
+     else
+-        Render::renderer()->draw(ctx, CClearPassElement::SClearData{{0.F, 0.F, 0.F, 0.F}});
++        g_pHyprRenderer->draw(ctx, CClearPassElement::SClearData{{0.F, 0.F, 0.F, 0.F}});
+ 
+     CBox   xbox      = {cursorPadding, Vector2D{Pointer::mgr()->m_currentCursorImage.size / Pointer::mgr()->m_currentCursorImage.scale * state->monitor->m_scale * zoom}.round()};
+     Mat3x3 transform = toTransform(xbox, resultShown.rotation, Pointer::mgr()->m_currentCursorImage.hotspot * state->monitor->m_scale * zoom, resultShown.stretch.angle,
+@@ -289,7 +286,7 @@
+ 
+     drawCursor(ctx, transform, texture, xbox, damageRegion, zoom > 1 && CONFIG(highresNearest));
+ 
+-    Render::renderer()->endRender();
++    g_pHyprRenderer->endRender();
+ 
+     return buf;
+ }
+--- a/src/cursor.hpp
++++ b/src/cursor.hpp
+@@ -5,7 +5,7 @@
+ #undef private
+ 
+ #include <hyprcursor/hyprcursor.hpp>
+-#include <hyprland/src/eventLoop/EventLoopManager.hpp>
++#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+ #include <hyprutils/math/Vector2D.hpp>
+ 
+ #include "mode/ModeRotate.hpp"
+@@ -47,7 +47,7 @@
+     void dispatchMagnify(std::optional<int> duration, std::optional<float> size);
+ 
+   private:
+-    SP<EventLoop::CEventLoopTimer> tick;
++    SP<CEventLoopTimer> tick;
+ 
+     /* hyprcursor handler for highres images */
+     CHighresHandler highres;
+--- a/src/highres.cpp
++++ b/src/highres.cpp
+@@ -147,7 +147,7 @@
+     buffer = makeShared<Pointer::Cursor::CCursorBuffer>(shape.images[0].surface, Vector2D{shape.images[0].size, shape.images[0].size},
+                                                         Vector2D{shape.images[0].hotspotX, shape.images[0].hotspotY});
+ 
+-    texture = Render::renderer()->createTexture(SP<Aquamarine::IBuffer>(buffer));
++    texture = g_pHyprRenderer->createTexture(SP<Aquamarine::IBuffer>(buffer));
+ }
+ 
+ SP<Render::ITexture> CHighresHandler::getTexture() {
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -246,9 +246,10 @@
+ }
+ 
+ APICALL EXPORT void PLUGIN_EXIT() {
++
+     // we need to remove our pass elements because otherwise we'll have some
+     // invalid passes after unload, causing a SEGV
+-    Render::renderer()->context().m_pass.removeAllOfType("CCursorPassElement");
++    g_pHyprRenderer->context().m_pass.removeAllOfType("CCursorPassElement");
+ }
+ 
+ // Do NOT change this function.
+--- a/src/mode/ModeStretch.cpp
++++ b/src/mode/ModeStretch.cpp
+@@ -3,7 +3,7 @@
+ #include "../config/ConfigManager.hpp"
+ 
+ #include <hyprland/src/Compositor.hpp>
+-#include <hyprland/src/state/MonitorState.hpp>
++#include <hyprland/src/render/Renderer.hpp>
+ #include <numbers>
+ 
+ EModeUpdate CModeStretch::strategy() {
+@@ -16,7 +16,7 @@
+     auto window   = CONFIG(stretchWindow);
+ 
+     // create samples array
+-    int max = std::max(1, (int)(State::monitorState()->mostHzMonitor()->m_refreshRate / 1000 * window)); // [window]ms worth of history, avoiding divide by 0
++    int max = std::max(1, (int)(g_pHyprRenderer->m_mostHzMonitor->m_refreshRate / 1000 * window)); // [window]ms worth of history, avoiding divide by 0
+     samples.resize(max, pos);
+     samples_index = std::min(samples_index, max - 1);
+ 
+--- a/src/mode/ModeTilt.cpp
++++ b/src/mode/ModeTilt.cpp
+@@ -3,7 +3,7 @@
+ #include "../config/ConfigManager.hpp"
+ 
+ #include <hyprland/src/Compositor.hpp>
+-#include <hyprland/src/state/MonitorState.hpp>
++#include <hyprland/src/render/Renderer.hpp>
+ #include <numbers>
+ 
+ EModeUpdate CModeTilt::strategy() {
+@@ -17,7 +17,7 @@
+     auto full_tilt = CONFIG(tiltFull);
+ 
+     // create samples array
+-    int max = std::max(1, (int)(State::monitorState()->mostHzMonitor()->m_refreshRate / 1000 * window)); // [window]ms worth of history, avoiding divide by 0
++    int max = std::max(1, (int)(g_pHyprRenderer->m_mostHzMonitor->m_refreshRate / 1000 * window)); // [window]ms worth of history, avoiding divide by 0
+     samples.resize(max, pos);
+     samples_index = std::min(samples_index, max - 1);
+ 
+--- a/src/other/Shake.cpp
++++ b/src/other/Shake.cpp
+@@ -8,7 +8,7 @@
+ #include <hyprland/src/animation/AnimationManager.hpp>
+ #include <hyprland/src/ipc/s2/S2.hpp>
+ #include <hyprutils/animation/AnimationConfig.hpp>
+-#include <hyprland/src/state/MonitorState.hpp>
++#include <hyprland/src/render/Renderer.hpp>
+ #include <hyprland/src/event/EventBus.hpp>
+ 
+ CShake::CShake() {
+@@ -34,8 +34,7 @@
+ 
+ double CShake::update(Vector2D pos) {
+ 
+-    const auto MOSTHZMONITOR = State::monitorState()->mostHzMonitor();
+-    int max = std::max(1, (int)(MOSTHZMONITOR->m_refreshRate)); // 1s worth of history, avoiding divide by 0
++    int max = std::max(1, (int)(g_pHyprRenderer->m_mostHzMonitor->m_refreshRate)); // 1s worth of history, avoiding divide by 0
+     samples.resize(max);
+     samples_distance.resize(max);
+     samples_index = std::min(samples_index, max - 1);
+@@ -66,7 +65,7 @@
+     // if diagonal sufficiently large and over threshold
+     double amount = (trail / diagonal) - CONFIG(shakeThreshold);
+     if (diagonal > 100 && amount > 0) {
+-        float delta = 1.F / MOSTHZMONITOR->m_refreshRate;
++        float delta = 1.F / g_pHyprRenderer->m_mostHzMonitor->m_refreshRate;
+ 
+         float next = this->zoom->goal();
+ 
+--- a/src/render/renderer.cpp
++++ b/src/render/renderer.cpp
+@@ -36,7 +36,7 @@
+     std::swap(ctx.m_data.targetProjection, proj);
+     ctx.m_data.useNearestNeighbor = nearest;
+ 
+-    Render::renderer()->draw(ctx, CTexPassElement::SRenderData{.tex = tex, .box = box}, damage);
++    g_pHyprRenderer->draw(ctx, CTexPassElement::SRenderData{.tex = tex, .box = box}, damage);
+ 
+     std::swap(ctx.m_data.targetProjection, proj);
+     ctx.m_data.useNearestNeighbor = false;

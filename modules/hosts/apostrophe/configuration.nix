@@ -87,6 +87,7 @@
       boot.loader.systemd-boot.enable = false;
       boot.loader.limine.enable = true;
       boot.loader.limine.efiInstallAsRemovable = false;
+      boot.loader.limine.maxGenerations = 3;
       boot.loader.limine.secureBoot = {
         enable = true;
         autoGenerateKeys = true;

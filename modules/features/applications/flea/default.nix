@@ -118,6 +118,7 @@
         buildInputs = binaryLibraries;
         runtimeDependencies = runtimeLibraries;
 
+        dontBuild = true;
         dontStrip = true;
         installPhase = ''
           runHook preInstall
@@ -125,6 +126,8 @@
           install -Dm755 flea flea-gui -t "$out/bin"
           install -Dm755 tools/flea-gio-auth tools/flea-mpris tools/flea-udisks \
             tools/flea-filemanager1 tools/flea-portal -t "$out/lib/flea"
+          install -Dm644 tools/flea_helper.py tools/flea_portal_request.py \
+            tools/flea_udisks_properties.py tools/flea_udisks_volume.py -t "$out/lib/flea"
           patchShebangs --build "$out/lib/flea"
           install -Dm644 packaging/com.thisisgm.flea.FileManager1.service -t "$out/share/flea"
           install -Dm644 packaging/org.freedesktop.impl.portal.desktop.flea.service -t "$out/share/dbus-1/services"

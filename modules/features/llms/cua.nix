@@ -10,11 +10,11 @@
     let
       cua = pkgs.stdenv.mkDerivation rec {
         pname = "cua";
-        version = "0.31.27";
+        version = "0.35.1";
 
         src = pkgs.fetchurl {
           url = "https://github.com/trycua/cua/releases/download/cua-sdk-v${version}/cua-cli-${version}-linux-x64.tar.gz";
-          sha256 = "1g8i3msvyz6pn75w4x3wr4kwacs8nspf7lk9pl3hamczif8llwsq";
+          sha256 = "0hsy1gljz4b0kaxjn5yhb16kgk2zkr210b1jhq309l0swrj7bw59";
         };
 
         sourceRoot = ".";
@@ -35,11 +35,11 @@
 
       cua-driver = pkgs.stdenv.mkDerivation rec {
         pname = "cua-driver";
-        version = "0.76.3";
+        version = "0.86.0";
 
         src = pkgs.fetchurl {
           url = "https://github.com/trycua/cua/releases/download/cua-driver-rs-v${version}/cua-driver-rs-${version}-linux-x86_64-binary.tar.gz";
-          sha256 = "1z10q2cpmjv089g23f7jxsjvsbkd1hcw5q45j022b7kqx09115ji";
+          sha256 = "1zxgfwr5q1vhb4jmzdpzxj9yza7h05gd43pmc16rypxhq69rxd07";
         };
 
         sourceRoot = ".";

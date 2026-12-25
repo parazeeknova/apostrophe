@@ -1,6 +1,6 @@
 [package]
 name = "apos"
-version = "1.6.1"
+version = "1.6.5"
 edition = "2024"
 
 [workspace]
@@ -25,7 +25,14 @@ book-tutor = [
   "dep:tracing-subscriber",
   "dep:zip",
 ]
-book-tutor-mistralrs = ["book-tutor", "dep:mistralrs", "dep:tokio"]
+book-tutor-mistralrs = [
+  "book-tutor",
+  "dep:llguidance",
+  "dep:mistralrs",
+  "dep:tokio",
+  "dep:toktrie",
+  "dep:toktrie_hf_tokenizers",
+]
 book-tutor-mistralrs-cuda = ["book-tutor-mistralrs", "mistralrs/cuda"]
 update-log = ["dep:console"]
 cursor-converter = ["dep:image", "image/ico"]
@@ -83,6 +90,12 @@ tracing-subscriber = { version = "0.3", features = [
 # mistral.rs from git master: crates.io 0.8.x does not know the Qwen3.5
 # GGUF architecture (`qwen35`) and panics on load; master supports it.
 mistralrs = { git = "https://github.com/EricLBuehler/mistral.rs", rev = "3de766de0d2742f8362eef532d76f2be354bf9aa", optional = true, default-features = false }
+# Pin the llguidance/toktrie trio to 1.9.1 while mistral.rs stays on tokenizers
+# 0.21.4: toktrie_hf_tokenizers 1.11.0 switched to tokenizers 0.23.2, dropping
+# fancy-regex from 0.21.4 and mismatching Tokenizer types in mistralrs-core.
+llguidance = { version = "=1.9.1", default-features = false, optional = true }
+toktrie = { version = "=1.9.1", optional = true }
+toktrie_hf_tokenizers = { version = "=1.9.1", optional = true }
 tokio = { version = "1", features = [
   "macros",
   "rt-multi-thread",
