@@ -10,11 +10,11 @@
     let
       cua = pkgs.stdenv.mkDerivation rec {
         pname = "cua";
-        version = "0.35.1";
+        version = "0.35.2";
 
         src = pkgs.fetchurl {
           url = "https://github.com/trycua/cua/releases/download/cua-sdk-v${version}/cua-cli-${version}-linux-x64.tar.gz";
-          sha256 = "0hsy1gljz4b0kaxjn5yhb16kgk2zkr210b1jhq309l0swrj7bw59";
+          sha256 = "1085sx3fk1lxfcjjz4vyak10031vlw0rkxs2nnx7ip7zz4cld4bc";
         };
 
         sourceRoot = ".";

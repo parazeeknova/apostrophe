@@ -166,7 +166,7 @@ checksum = "fca387cdc0a1f9c7a7c26556d584aa2d07fc529843082e4861003cde4ab914ed"
 
 [[package]]
 name = "apos"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "apos_notification_helpers"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "regex",
  "serde",
@@ -4673,9 +4673,9 @@ checksum = "1d8f70e07b9c3962945a74e59ca1c511bba65b6419468acc217c457d93f3c740"
 
 [[package]]
 name = "pxfm"
-version = "0.2.3"
+version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
+checksum = "26c301690eb006f320690710c034b16ae9951e083276b5c0adc6dce26be3d1ae"
 
 [[package]]
 name = "qoi"
