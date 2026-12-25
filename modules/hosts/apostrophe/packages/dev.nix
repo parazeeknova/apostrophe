@@ -271,7 +271,10 @@
         nodejs
         typescript
         typescript-language-server
-        python3
+        # python3.14-3.14.11-doc fails under Sphinx 9.2.0
+        # (FileNotFoundError: 'tools/static/search_scorer.js').
+        # Drop only the passthru `doc` output here to avoid rebuilding python3.
+        (removeAttrs python3 [ "doc" ])
         rustup
         go
         zig
