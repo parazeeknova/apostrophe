@@ -32,7 +32,7 @@ Scope {
         if (nowMs - service.lastSoundAt < 180)
             return;
         service.lastSoundAt = nowMs;
-        Quickshell.execDetached(["pw-play", service.soundPath]);
+        Quickshell.execDetached(["pw-play", "--media-role", "Event", service.soundPath]);
     }
 
     Theme {
@@ -584,6 +584,18 @@ Scope {
         return out;
     }
 
+    function deliveryUrgency(n, id) {
+        var urgency = typeof n.urgency === "number" ? n.urgency : NotificationUrgency.Normal;
+        // Treat routine Gemini updates as normal even when sent as critical.
+        // Match the resolved sender, never a mention in another app's text.
+        if (urgency !== NotificationUrgency.Critical || !/^(?:gemini|gemini\.google\.com)$/i.test(id.source))
+            return urgency;
+        var category = String(n.category || (n.hints && n.hints.category) || "");
+        if (/(^|\.)error(\.|$)/i.test(category) || /\b(error|failed|failure|unable to|something went wrong)\b/i.test(id.summary))
+            return urgency;
+        return NotificationUrgency.Normal;
+    }
+
     function snapshotNotification(n, key) {
         var qsImg = /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/;
         var expire = Number(n.expireTimeout || 0);
@@ -656,7 +668,7 @@ Scope {
             codes: found.codes,
             link: found.link,
             image: img,
-            urgency: typeof n.urgency === "number" ? n.urgency : NotificationUrgency.Normal,
+            urgency: deliveryUrgency(n, id),
             expireTimeout: expire,
             ts: Date.now() / 1000
         });

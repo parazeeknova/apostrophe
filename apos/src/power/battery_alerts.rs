@@ -84,7 +84,10 @@ fn osd(label: &str, kind: &str, timeout: &str) {
 
 fn low_alert(capacity: u8) {
     if let Some(sound) = std::env::var_os("APOS_BATTERY_LOW_SOUND") {
-        let _ = Command::new("pw-play").arg(sound).status();
+        let _ = Command::new("pw-play")
+            .args(["--media-role", "Event"])
+            .arg(sound)
+            .status();
     }
 
     let dir = std::env::var_os("XDG_CONFIG_HOME")

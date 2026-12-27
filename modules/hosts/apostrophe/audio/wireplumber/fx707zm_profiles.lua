@@ -27,6 +27,7 @@ local metadata = ImplMetadata("apos-audio")
 local applied = {}
 local surround = {}
 local dsp_mods = {}
+local stereo_mods = {}
 local loudness_mods = {}
 local loudness_nodes = {}
 local loudness_ref_db = {}
@@ -65,7 +66,7 @@ local all_sinks = ObjectManager({
 local loudness_om = ObjectManager({
 	Interest({
 		type = "node",
-		Constraint({ "media.class", "=", "Audio/Sink", type = "pw" }),
+		Constraint({ "media.class", "=", "Audio/Sink/Filter", type = "pw" }),
 		Constraint({ "node.name", "#", "apos.loudness.*", type = "pw" }),
 	}),
 })
@@ -233,6 +234,9 @@ local function classify_stream(props, is_input)
 		return nil, false
 	end
 	local role = (props["media.role"] or ""):lower()
+	if role == "event" or role == "notification" or role == "alert" then
+		return nil, false
+	end
 	local app = (props["application.name"] or ""):lower()
 	local bin = (props["application.process.binary"] or ""):lower()
 	local combined = app .. " " .. bin .. " " .. nname .. " " .. mname
@@ -255,7 +259,43 @@ local function classify_stream(props, is_input)
 	return nil, false
 end
 
--- Bypass apos.surround.* for mono/stereo streams unless Always/Upmix surround is enabled.
+-- Smart filters redirect sink monitors to the first playback filter, which
+-- stereo clients may skip. Keep the selected hardware monitor for capture.
+SimpleEventHook({
+	name = "linking/apos-save-monitor",
+	after = "linking/find-best-target",
+	before = "linking/get-filter-from-target",
+	interests = { EventInterest({ Constraint({ "event.type", "=", "select-target" }) }) },
+	execute = function(event)
+		local _, _, stream, props, _, target = linking:unwrap_select_target_event(event)
+		if not target or props["media.class"] ~= "Stream/Input/Audio" then
+			return
+		end
+		local node = stream:get_associated_proxy("node")
+		if node and node.properties["stream.capture.sink"] == "true" and applied[target.properties["node.name"]] then
+			event:set_data("apos-monitor", target)
+		end
+	end,
+}):register()
+
+local function is_stereo_stream(node)
+	if not node then
+		return false
+	end
+	local stereo = false
+	for pod in node:iterate_params("EnumFormat") do
+		local format = pod:parse().properties
+		local channels = tonumber(format.channels)
+		if format.mediaSubtype ~= "raw" or (channels ~= 1 and channels ~= 2) then
+			return false
+		end
+		stereo = true
+	end
+	return stereo
+end
+
+-- Multichannel clients skip the stereo input. Its own playback skips
+-- surround unless the user explicitly requested stereo upmixing.
 SimpleEventHook({
 	name = "linking/apos-stereo-bypass",
 	after = "linking/get-filter-from-target",
@@ -263,36 +303,39 @@ SimpleEventHook({
 	interests = { EventInterest({ Constraint({ "event.type", "=", "select-target" }) }) },
 	execute = function(event)
 		local _, om, stream, props, flags, target = linking:unwrap_select_target_event(event)
+		local monitor = event:get_data("apos-monitor")
+		if monitor and target and monitor ~= target and linking.canLink(props, monitor) then
+			flags.can_passthrough = false
+			event:set_data("target", monitor)
+			return
+		end
 		if not target or props["media.class"] ~= "Stream/Output/Audio" then
 			return
 		end
 		local filter = target:get_associated_proxy("node")
-		local name = filter and filter.properties["apos.surround.target"]
+		if not filter then
+			return
+		end
+		local stereo_target = filter.properties["apos.stereo.target"]
+		local name = stereo_target or filter.properties["apos.surround.target"]
 		if not name or not applied[name] then
 			return
 		end
-		if surround[name] and surround[name].upmix then
-			return
-		end
-		local node = stream:get_associated_proxy("node")
-		if not node then
-			return
-		end
-		local stereo = false
-		for pod in node:iterate_params("EnumFormat") do
-			local format = pod:parse().properties
-			local channels = tonumber(format.channels)
-			if format.mediaSubtype ~= "raw" or (channels ~= 1 and channels ~= 2) then
+		local stereo = is_stereo_stream(stream:get_associated_proxy("node"))
+		local target_name
+		if stereo_target then
+			if stereo or not surround[name] then
 				return
 			end
-			stereo = true
+			target_name = "apos.surround." .. name
+		else
+			if not stereo or (surround[name] and surround[name].upmix) then
+				return
+			end
+			target_name = (loudness_mods[name] and ("apos.loudness." .. name))
+				or (dsp_mods[name] and ("apos.dsp." .. name))
+				or name
 		end
-		if not stereo then
-			return
-		end
-		local target_name = (loudness_mods[name] and ("apos.loudness." .. name))
-			or (dsp_mods[name] and ("apos.dsp." .. name))
-			or name
 		local bypass_target = om:lookup({
 			type = "SiLinkable",
 			Constraint({ "node.name", "=", target_name }),
@@ -566,6 +609,44 @@ local function sync_loudness_level(sink_node)
 	end
 end
 
+-- Keep a single PulseAudio-facing endpoint for the lifetime of the device.
+-- The replaceable Audio/Sink/Filter stages remain internal to WirePlumber.
+local function ensure_stereo_input(name)
+	if stereo_mods[name] then
+		return
+	end
+	local input = "apos.stereo." .. name
+	local args = Json.Object({
+		["node.description"] = "Apostrophe Stereo",
+		["audio.position"] = Json.Array({ "FL", "FR" }),
+		["capture.props"] = Json.Object({
+			["node.name"] = input,
+			["media.class"] = "Audio/Sink",
+			["apos.stereo.target"] = name,
+			["filter.smart"] = true,
+			["filter.smart.name"] = input,
+			["filter.smart.before"] = Json.Array({
+				"apos.surround." .. name,
+				"apos.loudness." .. name,
+				"apos.dsp." .. name,
+			}),
+			["filter.smart.target"] = Json.Object({ ["node.name"] = name }),
+		}),
+		["playback.props"] = Json.Object({
+			["node.name"] = input .. ".playback",
+			["node.passive"] = true,
+			["node.dont-fallback"] = true,
+			["node.linger"] = true,
+		}),
+	})
+	local ok, mod = pcall(LocalModule, "libpipewire-module-loopback", args:to_string(), {})
+	if ok and mod then
+		stereo_mods[name] = mod
+	else
+		log:warning("Could not create stereo input for " .. name .. ": " .. tostring(mod))
+	end
+end
+
 local function unload_loudness(name)
 	local loaded = loudness_mods[name]
 	if loaded then
@@ -591,7 +672,7 @@ local function configure_loudness(sink_node, name, mode)
 		["filter.graph"] = Json.Raw(enhancer_graphs["loudness_contour"]),
 		["capture.props"] = Json.Object({
 			["node.name"] = filter_name,
-			["media.class"] = "Audio/Sink",
+			["media.class"] = "Audio/Sink/Filter",
 			["audio.position"] = Json.Array({ "FL", "FR" }),
 			["filter.smart"] = true,
 			["filter.smart.name"] = filter_name,
@@ -651,7 +732,7 @@ local function configure_surround(name, route, profile, mode, stage)
 		["filter.graph"] = Json.Raw(surround_graphs[graph_key]),
 		["capture.props"] = Json.Object({
 			["node.name"] = filter_name,
-			["media.class"] = "Audio/Sink",
+			["media.class"] = "Audio/Sink/Filter",
 			["apos.surround.target"] = name,
 			["audio.position"] = Json.Array(config.surroundChannels),
 			["channelmix.upmix"] = upmix,
@@ -843,7 +924,7 @@ local function configure_dsp(name, graph_list)
 		["filter.graph"] = Json.Raw(merged),
 		["capture.props"] = Json.Object({
 			["node.name"] = filter_name,
-			["media.class"] = "Audio/Sink",
+			["media.class"] = "Audio/Sink/Filter",
 			["audio.position"] = Json.Array({ "FL", "FR" }),
 			["filter.smart"] = true,
 			["filter.smart.name"] = filter_name,
@@ -1022,6 +1103,7 @@ local function apply(node)
 	local loud_changed = not previous or previous.loudness ~= loudness
 	local graphs_changed = not previous or not graphs_equal(previous.graphs, graph_list)
 
+	ensure_stereo_input(name)
 	if surr_changed then
 		configure_surround(name, route, profile, surround_mode, surround_stage)
 	end
@@ -1403,6 +1485,10 @@ nodes:connect("object-removed", function(_, node)
 	local name = node.properties["node.name"]
 	if name then
 		analog_volumes[node["bound-id"]] = nil
+		if stereo_mods[name] then
+			stereo_mods[name]:unload()
+			stereo_mods[name] = nil
+		end
 		unload_dsp(name)
 		unload_loudness(name)
 		unload_surround(name)
